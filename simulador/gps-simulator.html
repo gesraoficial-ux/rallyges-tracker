@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RALLYGES GPS Simulator</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0f0f0f; color: #e0e0e0; padding: 24px; min-height: 100vh; }
+    h1 { font-size: 18px; font-weight: 600; color: #4ade80; letter-spacing: 1px; margin-bottom: 24px; }
+
+    .section { border: 1px solid #333; border-radius: 10px; padding: 16px 20px; margin-bottom: 20px; }
+    .section-header { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid #2a2a2a; }
+    .section-sim  .section-header { color: #4ade80; }
+    .section-sync .section-header { color: #60a5fa; }
+
+    .controls   { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .controls-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+    .control-group { display: flex; flex-direction: column; gap: 4px; }
+    .control-group label { font-size: 12px; color: #888; text-transform: uppercase; letter-spacing: 0.5px; }
+    input { background: #1a1a1a; border: 1px solid #333; border-radius: 6px; padding: 8px 10px; color: #e0e0e0; font-size: 14px; width: 100%; }
+    input:focus { outline: none; border-color: #4ade80; }
+
+    .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+    .stat { background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 8px; padding: 10px 12px; }
+    .stat-label { font-size: 11px; color: #666; margin-bottom: 4px; }
+    .stat-value { font-size: 22px; font-weight: 600; color: #e0e0e0; }
+
+    .btn-row { display: flex; gap: 8px; }
+    button { background: #1a1a1a; border: 1px solid #444; border-radius: 6px; padding: 8px 16px; color: #e0e0e0; font-size: 13px; cursor: pointer; transition: all 0.15s; }
+    button:hover:not(:disabled) { background: #2a2a2a; border-color: #4ade80; color: #4ade80; }
+    button.blue:hover:not(:disabled) { border-color: #60a5fa; color: #60a5fa; }
+    button.danger:hover:not(:disabled) { border-color: #f87171; color: #f87171; }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+
+    .status-line { font-size: 12px; font-family: monospace; margin-top: 10px; }
+    .status-line.green { color: #4ade80; }
+    .status-line.blue  { color: #60a5fa; }
+    .status-line.grey  { color: #555; }
+
+    .log-container { background: #0a0a0a; border: 1px solid #222; border-radius: 8px; padding: 12px; height: 320px; overflow-y: auto; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 12px; margin-top: 4px; }
+    .log-entry { padding: 2px 0; line-height: 1.7; }
+    .log-ok     { color: #4ade80; }
+    .log-update { color: #60a5fa; }
+    .log-error  { color: #f87171; }
+    .log-info   { color: #888; }
+    .log-warn   { color: #fbbf24; }
+    .log-header { font-size: 11px; color: #444; margin-top: 12px; text-align: right; }
+  </style>
+</head>
+<body>
+
+<h1>⚡ RALLYGES GPS SIMULATOR</h1>
+
+<!-- ═══════════════════════════════════
+     SECCIÓN 1 — SIMULADOR DE POSICIONES
+════════════════════════════════════ -->
+<div class="section section-sim">
+  <div class="section-header">🚗 Simulador de posiciones GPS</div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label>Número de coches</label>
+      <input type="number" id="numCoches" value="10" min="1" max="50">
+    </div>
+    <div class="control-group">
+      <label>Intervalo actualización (seg)</label>
+      <input type="number" id="intervalo" value="30" min="5" max="300">
+    </div>
+    <div class="control-group">
+      <label>Evento ID</label>
+      <input type="text" id="eventoId" value="recs8nDmaKQL8WZ6a">
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><div class="stat-label">Creados</div><div class="stat-value" id="statCreados">0</div></div>
+    <div class="stat"><div class="stat-label">Actualizados</div><div class="stat-value" id="statActualizados">0</div></div>
+    <div class="stat"><div class="stat-label">Errores</div><div class="stat-value" id="statErrores">0</div></div>
+    <div class="stat"><div class="stat-label">Estado</div><div class="stat-value" id="statEstado" style="font-size:14px;color:#888;">Parado</div></div>
+  </div>
+
+  <div class="btn-row">
+    <button id="btnIniciar" onclick="iniciarSimulacion()">▶ Iniciar simulación</button>
+    <button id="btnDetener" class="danger" onclick="detenerSimulacion()" disabled>■ Detener</button>
+    <button onclick="limpiarLog()">✕ Limpiar log</button>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     SECCIÓN 2 — SYNC MANUAL AUTOMÁTICO
+════════════════════════════════════ -->
+<div class="section section-sync">
+  <div class="section-header">🔄 Sync manual automático (Participantes → RALLYGES)</div>
+
+  <div class="controls-2">
+    <div class="control-group">
+      <label>Intervalo sync (seg)</label>
+      <input type="number" id="syncIntervalo" value="30" min="5" max="300">
+    </div>
+    <div class="control-group" style="justify-content:flex-end;">
+      <label>&nbsp;</label>
+      <div class="btn-row">
+        <button id="btnSyncStart" class="blue" onclick="iniciarSync()">▶ Iniciar sync</button>
+        <button id="btnSyncStop" class="danger" onclick="detenerSync()" disabled>■ Detener</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-line grey" id="syncStatus">— Sync detenido —</div>
+</div>
+
+<!-- LOG COMPARTIDO -->
+<div class="log-container" id="log"></div>
+<div class="log-header">© POWERED BY RALLYGES</div>
+
+<script>
+const WORKER_URL = 'https://ancient-glitter-810b.avacac.workers.dev';
+
+const MADRID_COORDS = [
+  [40.4168,-3.7038],[40.4530,-3.6883],[40.3890,-3.7560],[40.4720,-3.5630],
+  [40.3490,-3.6800],[40.4380,-3.7830],[40.5010,-3.6920],[40.4060,-3.6470],
+  [40.4290,-3.7190],[40.3750,-3.7350],[40.4680,-3.7410],[40.4150,-3.6800],
+  [40.4450,-3.7250],[40.3820,-3.7620],[40.5100,-3.7100],[40.4600,-3.6300],
+  [40.3950,-3.7180],[40.4820,-3.6750],[40.4310,-3.6920],[40.3680,-3.7480],
+  [40.4950,-3.7320],[40.4070,-3.7790],[40.4540,-3.7650],[40.3810,-3.6930],
+  [40.5030,-3.6570],[40.4190,-3.7490],[40.4640,-3.7020],[40.3730,-3.7140],
+  [40.4430,-3.6610],[40.4870,-3.7560],[40.4020,-3.7380],[40.4750,-3.7230],
+  [40.3600,-3.7260],[40.5080,-3.6840],[40.4240,-3.7710],[40.4560,-3.6490],
+  [40.3920,-3.7070],[40.4840,-3.6860],[40.4120,-3.6560],[40.3770,-3.7820],
+  [40.5050,-3.7450],[40.4350,-3.7510],[40.4690,-3.7370],[40.3840,-3.6750],
+  [40.4490,-3.6140],[40.4030,-3.7620],[40.4780,-3.7080],[40.3660,-3.7630],
+  [40.5120,-3.6990],[40.4200,-3.6380]
+];
+
+function randomSpain() {
+  const lat = (36.0 + Math.random() * 8.0).toFixed(6);
+  const lng = (-9.0 + Math.random() * 12.0).toFixed(6);
+  return [parseFloat(lat), parseFloat(lng)];
+}
+
+// ── Estado ──────────────────────────────────────────
+let registros = {};
+let intervalId = null;
+let creados = 0, actualizados = 0, errores = 0;
+
+let syncIntervalId = null;
+let syncCount = 0;
+
+// ── Log ─────────────────────────────────────────────
+function log(msg, tipo = 'info') {
+  const el = document.getElementById('log');
+  const now = new Date().toLocaleTimeString('es-ES');
+  const entry = document.createElement('div');
+  entry.className = `log-entry log-${tipo}`;
+  entry.textContent = `[${now}] ${msg}`;
+  el.appendChild(entry);
+  el.scrollTop = el.scrollHeight;
+}
+
+function limpiarLog() {
+  document.getElementById('log').innerHTML = '';
+}
+
+function updateStats() {
+  document.getElementById('statCreados').textContent = creados;
+  document.getElementById('statActualizados').textContent = actualizados;
+  document.getElementById('statErrores').textContent = errores;
+}
+
+// ── Llamadas al Worker ───────────────────────────────
+async function buscarRegistro(usuario, eventoId) {
+  const res = await fetch(`${WORKER_URL}/buscar?usuario=${encodeURIComponent(usuario)}&evento=${encodeURIComponent(eventoId)}`);
+  const data = await res.json();
+  return data.records?.[0] || null;
+}
+
+async function crearRegistro(usuario, coords, eventoId) {
+  const [lat, lng] = coords;
+  const body = { fields: { 'Usuario': usuario, 'COORDENADAS': `${lat},${lng}`, 'Timestamp': new Date().toISOString(), 'ID DEL EVENTO': eventoId, 'Tipo': 'PARTICIPANTE', 'Teléfono de Contacto': '-' } };
+  const res = await fetch(`${WORKER_URL}/crear`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return await res.json();
+}
+
+async function actualizarRegistro(recordId, coords) {
+  const [lat, lng] = coords;
+  const body = { fields: { 'COORDENADAS': `${lat},${lng}`, 'Timestamp': new Date().toISOString() } };
+  const res = await fetch(`${WORKER_URL}/actualizar/${recordId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  return await res.json();
+}
+
+// ── SECCIÓN 1: Simulador ─────────────────────────────
+async function iniciarSimulacion() {
+  const numCoches = parseInt(document.getElementById('numCoches').value) || 10;
+  const eventoId  = document.getElementById('eventoId').value.trim();
+  const intervalo = parseInt(document.getElementById('intervalo').value) || 30;
+
+  if (!eventoId) { log('Falta el ID de evento', 'error'); return; }
+
+  creados = 0; actualizados = 0; errores = 0;
+  registros = {};
+  updateStats();
+
+  document.getElementById('btnIniciar').disabled = true;
+  document.getElementById('btnDetener').disabled = false;
+  document.getElementById('statEstado').textContent = 'Creando...';
+  document.getElementById('statEstado').style.color = '#fbbf24';
+
+  log(`── Iniciando simulación: ${numCoches} coches, intervalo ${intervalo}s ──`, 'info');
+  log(`Evento ID: ${eventoId}`, 'info');
+
+  for (let i = 1; i <= numCoches; i++) {
+    const usuario = String(i).padStart(2, '0');
+    const coords  = MADRID_COORDS[(i - 1) % MADRID_COORDS.length];
+    try {
+      const existing = await buscarRegistro(usuario, eventoId);
+      if (existing) {
+        registros[usuario] = existing.id;
+        log(`${usuario} ya existe (${existing.id}) — reutilizando`, 'warn');
+      } else {
+        const res = await crearRegistro(usuario, coords, eventoId);
+        if (res.id) {
+          registros[usuario] = res.id;
+          creados++;
+          log(`${usuario} creado en ${coords[0]},${coords[1]} → ${res.id}`, 'ok');
+        } else {
+          errores++;
+          log(`${usuario} error al crear: ${JSON.stringify(res.error || res)}`, 'error');
+        }
+      }
+    } catch(e) {
+      errores++;
+      log(`${usuario} excepción: ${e.message}`, 'error');
+    }
+    updateStats();
+    await new Promise(r => setTimeout(r, 300));
+  }
+
+  log(`── Fase inicial completada. Actualizando cada ${intervalo}s... ──`, 'info');
+  document.getElementById('statEstado').textContent = 'Activo';
+  document.getElementById('statEstado').style.color = '#4ade80';
+
+  intervalId = setInterval(async () => {
+    for (const usuario of Object.keys(registros)) {
+      const coords = randomSpain();
+      try {
+        const res = await actualizarRegistro(registros[usuario], coords);
+        if (res.id) { actualizados++; log(`${usuario} → ${coords[0]},${coords[1]}`, 'update'); }
+        else         { errores++;     log(`${usuario} error: ${JSON.stringify(res.error || res)}`, 'error'); }
+      } catch(e) {
+        errores++;
+        log(`${usuario} excepción: ${e.message}`, 'error');
+      }
+      updateStats();
+      await new Promise(r => setTimeout(r, 200));
+    }
+  }, intervalo * 1000);
+}
+
+function detenerSimulacion() {
+  if (intervalId) { clearInterval(intervalId); intervalId = null; }
+  document.getElementById('btnIniciar').disabled = false;
+  document.getElementById('btnDetener').disabled = true;
+  document.getElementById('statEstado').textContent = 'Parado';
+  document.getElementById('statEstado').style.color = '#888';
+  log('── Simulación detenida ──', 'warn');
+}
+
+// ── SECCIÓN 2: Sync manual ───────────────────────────
+async function iniciarSync() {
+  const seg = parseInt(document.getElementById('syncIntervalo').value) || 30;
+  syncCount = 0;
+  document.getElementById('btnSyncStart').disabled = true;
+  document.getElementById('btnSyncStop').disabled = false;
+
+  const statusEl = document.getElementById('syncStatus');
+  statusEl.className = 'status-line blue';
+  statusEl.textContent = `Sync activo — cada ${seg}s`;
+
+  const doSync = async () => {
+    try {
+      const res = await fetch(`${WORKER_URL}/sync-manual`);
+      await res.json();
+      syncCount++;
+      const now = new Date().toLocaleTimeString('es-ES');
+      statusEl.textContent = `✓ Sync #${syncCount} completado a las ${now} — cada ${seg}s`;
+      log(`[SYNC] Sync manual #${syncCount} completado`, 'update');
+    } catch(e) {
+      log(`[SYNC] Error en sync: ${e.message}`, 'error');
+    }
+  };
+
+  await doSync();
+  syncIntervalId = setInterval(doSync, seg * 1000);
+}
+
+function detenerSync() {
+  if (syncIntervalId) { clearInterval(syncIntervalId); syncIntervalId = null; }
+  document.getElementById('btnSyncStart').disabled = false;
+  document.getElementById('btnSyncStop').disabled = true;
+  const statusEl = document.getElementById('syncStatus');
+  statusEl.className = 'status-line grey';
+  statusEl.textContent = '— Sync detenido —';
+  log('[SYNC] Sync manual detenido', 'warn');
+}
+</script>
+</body>
+</html>
