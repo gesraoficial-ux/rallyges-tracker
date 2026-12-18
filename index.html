@@ -65,6 +65,8 @@
   .topbar { width: 100%; max-width: 400px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .chip { display: inline-flex; align-items: center; gap: 8px; background: var(--navy-2); border: 1px solid var(--navy-3); border-radius: 100px; padding: 9px 16px; font-weight: 600; font-size: 16px; max-width: 62%; }
   .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .evt-title { width: 100%; max-width: 400px; text-align: center; font-family: 'Barlow Condensed', sans-serif; font-size: 36px; font-weight: 800; text-transform: uppercase; line-height: 1.05; letter-spacing: .5px; margin: -4px 0; }
+  .evt-title:empty { display: none; }
   .evt { color: var(--muted); font-size: 13px; text-align: right; font-weight: 500; line-height: 1.2; }
 
   .status {
@@ -128,6 +130,12 @@
   .counter { text-align: right; font-size: 12px; color: var(--muted); margin-top: -8px; }
 
   /* ── toast ── */
+  #saver { position: fixed; inset: 0; background: #000; z-index: 100; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: #3b3b3b; user-select: none; -webkit-user-select: none; cursor: pointer; }
+  #saver.show { display: flex; }
+  #saver .sv-main { font-family: 'Barlow Condensed', sans-serif; font-size: 30px; font-weight: 800; letter-spacing: 2px; text-transform: uppercase; }
+  #saver .sv-sub { font-size: 16px; }
+  #saver .sv-hint { font-size: 14px; margin-top: 18px; color: #2c2c2c; }
+  .btn-control.wide { grid-column: 1 / -1; }
   .toast { position: fixed; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 400px; margin: 0 auto; background: var(--ok); color: #05260f; padding: 16px 18px; border-radius: 14px; font-weight: 700; font-size: 17px; text-align: center; z-index: 60; opacity: 0; transform: translateY(16px); transition: all .25s; pointer-events: none; }
   .toast.show { opacity: 1; transform: none; }
   .toast.err { background: var(--err); color: #fff; }
@@ -155,7 +163,7 @@
   <div class="brand">
     <img src="260202 logo alargado.png" alt="RALLYGES">
     <h1>GPS Tracker</h1>
-    <small>Powered by RALLYGES v3.1</small>
+    <small>Powered by RALLYGES v3.2</small>
   </div>
   <div class="card" id="configCard">
     <div class="event-name" id="loginEventoNombre"></div>
@@ -176,8 +184,9 @@
 
   <div class="topbar">
     <div class="chip">👤 <span id="displayName">—</span></div>
-    <div class="evt" id="trackerEvento"></div>
   </div>
+
+  <div class="evt-title" id="trackerEvento"></div>
 
   <div class="status idle" id="statusBox">
     <div class="ring">
@@ -205,6 +214,7 @@
   <div class="controls">
     <button class="btn-control" id="pauseBtn" onclick="togglePause()">⏸ Pausar</button>
     <button class="btn-control" onclick="stopTracking()">✕ Salir</button>
+    <button class="btn-control wide" onclick="showSaver()">🌙 Ahorro de batería (pantalla en negro)</button>
   </div>
 
   <details>
@@ -298,6 +308,7 @@
 
     setStatus('sending', 'Buscando GPS…');
     requestWakeLock();
+    resetSaverIdle();
     sendAndSchedule();
   }
 
@@ -451,6 +462,8 @@
 
   function stopTracking() {
     clearInterval(countdownTick);
+    clearTimeout(saverIdle);
+    document.getElementById('saver').classList.remove('show');
     document.getElementById('tracker').classList.add('hidden');
     document.getElementById('login').classList.remove('hidden');
     paused = false; sendCount = 0;
@@ -491,6 +504,40 @@
       if (++s > 6) { clearInterval(id); el.style.transform = ''; }
     }, 60);
   }
+
+  const SAVER_IDLE_MS = 60000;
+  let saverIdle, saverTick;
+
+  function saverSync() {
+    document.getElementById('saverLast').textContent = document.getElementById('dispLast').textContent;
+    document.getElementById('saverState').textContent = document.getElementById('statusText').textContent;
+  }
+
+  function showSaver() {
+    saverSync();
+    document.getElementById('saver').classList.add('show');
+    clearInterval(saverTick);
+    saverTick = setInterval(saverSync, 3000);
+  }
+
+  function hideSaver() {
+    document.getElementById('saver').classList.remove('show');
+    clearInterval(saverTick);
+    resetSaverIdle();
+  }
+
+  function resetSaverIdle() {
+    clearTimeout(saverIdle);
+    saverIdle = setTimeout(() => {
+      const activo = !document.getElementById('tracker').classList.contains('hidden');
+      const mensaje = document.getElementById('msgOverlay').classList.contains('show');
+      if (activo && !mensaje && !document.getElementById('saver').classList.contains('show')) showSaver();
+    }, SAVER_IDLE_MS);
+  }
+
+  ['touchstart', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, () => {
+    if (!document.getElementById('saver').classList.contains('show')) resetSaverIdle();
+  }, true));
 
   let wakeSentinel = null, wakeVideo = null, wakeTries = 0;
 
@@ -548,5 +595,11 @@
   });
 
 </script>
+<div id="saver" onclick="hideSaver()">
+  <div class="sv-main">● Tracking activo</div>
+  <div class="sv-sub" id="saverState">—</div>
+  <div class="sv-sub">Último envío: <span id="saverLast">—</span></div>
+  <div class="sv-hint">Toca la pantalla para volver</div>
+</div>
 </body>
 </html>
