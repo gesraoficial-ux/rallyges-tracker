@@ -155,7 +155,7 @@
   <div class="brand">
     <img src="260202 logo alargado.png" alt="RALLYGES">
     <h1>GPS Tracker</h1>
-    <small>Powered by RALLYGES v3.0</small>
+    <small>Powered by RALLYGES v3.1</small>
   </div>
   <div class="card" id="configCard">
     <div class="event-name" id="loginEventoNombre"></div>
@@ -191,6 +191,7 @@
       <div class="status-main" id="statusText">Iniciando…</div>
       <div class="status-sub">Último envío: <b id="dispLast">—</b></div>
       <div class="status-sub">Precisión: <b id="dispAcc">—</b></div>
+      <div class="status-sub">Pantalla: <b id="dispWake">—</b></div>
     </div>
   </div>
 
@@ -296,6 +297,7 @@
     document.getElementById('trackerEvento').textContent = eventoNombre;
 
     setStatus('sending', 'Buscando GPS…');
+    requestWakeLock();
     sendAndSchedule();
   }
 
@@ -490,9 +492,61 @@
     }, 60);
   }
 
-  async function requestWakeLock() { try { if ('wakeLock' in navigator) await navigator.wakeLock.request('screen'); } catch (_) {} }
-  requestWakeLock();
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWakeLock(); });
+  let wakeSentinel = null, wakeVideo = null, wakeTries = 0;
+
+  function setWakeInfo(ok, txt) {
+    const el = document.getElementById('dispWake');
+    el.textContent = txt;
+    el.style.color = ok ? 'var(--ok)' : 'var(--err)';
+  }
+
+  function startWakeVideo() {
+    try {
+      if (!wakeVideo) {
+        wakeVideo = document.createElement('video');
+        wakeVideo.setAttribute('playsinline', '');
+        wakeVideo.setAttribute('muted', '');
+        wakeVideo.muted = true;
+        wakeVideo.loop = true;
+        wakeVideo.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0.01;pointer-events:none;left:0;top:0;';
+        wakeVideo.src = 'data:video/mp4;base64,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';
+        document.body.appendChild(wakeVideo);
+      }
+      const p = wakeVideo.play();
+      if (p && p.then) p.then(() => setWakeInfo(true, 'activa (modo alternativo)')).catch(() => setWakeInfo(false, 'se apagará: no se pudo activar'));
+    } catch (_) { setWakeInfo(false, 'se apagará: no se pudo activar'); }
+  }
+
+  async function requestWakeLock() {
+    if (document.visibilityState !== 'visible') return;
+    if (wakeSentinel && !wakeSentinel.released) return;
+    wakeTries++;
+    try {
+      if (!('wakeLock' in navigator)) throw new Error('NoSoportado');
+      wakeSentinel = await navigator.wakeLock.request('screen');
+      wakeSentinel.addEventListener('release', () => {
+        setWakeInfo(false, 'liberada, reintentando…');
+        setTimeout(requestWakeLock, 500);
+      });
+      setWakeInfo(true, 'siempre encendida');
+    } catch (e) {
+      const nombre = (e && e.name) ? e.name : 'Error';
+      logEvent('warn', 'Bloqueo de pantalla no disponible (' + nombre + '). Probando modo alternativo.');
+      startWakeVideo();
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      requestWakeLock();
+      if (wakeVideo && wakeVideo.paused) startWakeVideo();
+      if (!document.getElementById('tracker').classList.contains('hidden') && !paused) {
+        logEvent('info', 'Vuelta a primer plano: enviando posición');
+        sendAndSchedule();
+      }
+    }
+  });
+
 </script>
 </body>
 </html>
