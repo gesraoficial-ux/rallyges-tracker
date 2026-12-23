@@ -41,13 +41,13 @@
     const t = d.track, acum = [0];
     for (let i = 1; i < t.length; i++) acum.push(acum[i - 1] + metros(t[i - 1], t[i]));
     const total = acum[acum.length - 1];
-    const zonas = d.zonas.map(z => {
-      const pr = proyectar([z.lat, z.lng], t, acum, 0, total);
-      if (z.tipos.includes('SALIDA')) return { ...z, along: 0, off: pr.off };
-      if (z.tipos.includes('LLEGADA')) return { ...z, along: total, off: pr.off };
-      return { ...z, along: pr.along, off: pr.off };
-    }).sort((a, b) => a.along - b.along);
-    return { ...d, acum, total, zonas };
+    const zonas = d.zonas.map(z => ({ ...z, ...proyectar([z.lat, z.lng], t, acum, 0, total) }))
+      .sort((a, b) => a.along - b.along);
+    const punto = tipo => zonas.filter(z => z.tipos.includes(tipo)).sort((a, b) => a.off - b.off)[0];
+    const s = punto('SALIDA'), l = punto('LLEGADA');
+    const ini = s ? s.along : 0, fin = l && l.along > ini ? l.along : total;
+    return { ...d, acum, total, zonas, ini, fin,
+      salida: s ? [s.lat, s.lng] : t[0], meta: l ? [l.lat, l.lng] : t[t.length - 1] };
   }
 
   /* ── distancias ── */
@@ -139,7 +139,7 @@
 
   // Demo: 1,5 km de aproximación, parada en la salida, recorrido y 300 m más allá de meta
   function simular() {
-    let s = -1500, espera = 4;
+    let s = tramo.ini - 1500, espera = 4;
     const paso = () => seguro(() => {
       const t = tramo.track;
       let p;
@@ -149,8 +149,8 @@
         p = [t[i - 1][0] + u * (t[i][0] - t[i - 1][0]), t[i - 1][1] + u * (t[i][1] - t[i - 1][1])]; }
       else p = [t[t.length - 1][0] + (s - tramo.total) / 111195, t[t.length - 1][1]];
       nueva(p);
-      if (s === 0 && espera-- > 0) return;
-      s = s < 0 ? Math.min(0, s + 150) : s + 80;
+      if (s === tramo.ini && espera-- > 0) return;
+      s = s < tramo.ini ? Math.min(tramo.ini, s + 150) : s + 80;
     });
     watch = setInterval(paso, 1000); paso();
   }
@@ -162,11 +162,11 @@
     // se busca cerca de donde iba (bucles y cruces); si no, en todo el tramo
     let pr = prog === null ? null : proyectar(p, t, a, prog - 200, prog + 800);
     if (!pr || pr.off > FUERA_M) pr = proyectar(p, t, a, 0, tramo.total);
-    const aSalida = metros(p, t[0]), aMeta = metros(p, t[t.length - 1]);
-    if (!dentro && pr.off < 60 && pr.along > 60 && pr.along < tramo.total - 30) dentro = true;
+    const aSalida = metros(p, tramo.salida), aMeta = metros(p, tramo.meta);
+    if (!dentro && pr.off < 60 && pr.along > tramo.ini + 60 && pr.along < tramo.fin - 30) dentro = true;
     if (dentro && pr.off <= FUERA_M) prog = pr.along;
     else if (!dentro) prog = null;
-    if (dentro && prog >= tramo.total - 60) enMeta = true;
+    if (dentro && prog >= tramo.fin - 60) enMeta = true;
     if (enMeta && aMeta > CERRAR_TRAS_META_M) return G.quitar(`Tramo ${tramo.nombre} terminado`);
     tramo.fuera = dentro && pr.off > FUERA_M;
     tramo.aSalida = aSalida;
@@ -180,7 +180,7 @@
     carreteraT = Date.now(); carreteraP = p;
     const de = tramo;
     try {
-      const r = await api(`/ruta?de=${p[1].toFixed(5)},${p[0].toFixed(5)}&a=${de.track[0][1].toFixed(5)},${de.track[0][0].toFixed(5)}`);
+      const r = await api(`/ruta?de=${p[1].toFixed(5)},${p[0].toFixed(5)}&a=${de.salida[1].toFixed(5)},${de.salida[0].toFixed(5)}`);
       if (tramo === de) { carretera = r; pintar(); }
     } catch (_) { if (tramo === de) carretera = null; }
   }
@@ -209,7 +209,7 @@
     }
     const filas = lista.map(z => {
       let d = '—';
-      if (pos) d = dentro && !tramo.fuera ? fmt(Math.max(0, distA(z))) : (!dentro && tramo.aSalida < EN_SALIDA_M ? fmt(z.along) : fmt(distA(z)));
+      if (pos) d = dentro && !tramo.fuera ? fmt(Math.max(0, distA(z))) : (!dentro && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini ? fmt(z.along - tramo.ini) : fmt(distA(z)));
       return `<li>${icono(z)}<span>${esc(z.nombre)}${z.off > FUERA_M ? `<small>a ${fmt(z.off)} del recorrido</small>` : ''}</span><b>${d}</b></li>`;
     }).join('');
     $('gTitulo').textContent = tramo.nombre;
@@ -245,7 +245,7 @@
     if (a === 'cerrarHoja') cerrarHoja();
     else if (a === 'quitar') G.quitar();
     else if (a === 'filtro') filtro();
-    else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la salida</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${tramo.track[0][1].toFixed(5)},${tramo.track[0][0].toFixed(5)}">`);
+    else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la salida</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${tramo.salida[1].toFixed(5)},${tramo.salida[0].toFixed(5)}">`);
   }));
   document.addEventListener('change', e => seguro(() => {
     const c = e.target;
