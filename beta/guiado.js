@@ -1,0 +1,255 @@
+// ── GUIADO A TRAMO (BETA) ──
+// Módulo aparte: solo LEE la posición. No toca el envío; si algo falla aquí, el tracking sigue.
+(function () {
+  'use strict';
+  const URL_GUIADO = 'https://rallyges-guiado.avacac.workers.dev';
+  const EN_SALIDA_M = 80, FUERA_M = 150, CERRAR_TRAS_META_M = 200, DESPERTAR_M = 200;
+  const DEMO = new URLSearchParams(location.search).has('demo') && window.GUIADO_DEMO;
+  const ICONOS = { 'SALIDA': 'SALIDA', 'LLEGADA': 'LLEGADA', 'RADIO INTERMEDIO': 'RADIOINTERMEDIO', 'SEGURIDAD': 'SEGURIDAD',
+    'ZONA DE PRENSA': 'ZONADEPRENSA', 'BÁSCULA': 'BEESCULA', 'CONTROL ACCESO': 'CONTROL_ACCESO', 'ZONA DE PÚBLICO': 'ZONADEPÚBLICO' };
+
+  const G = window.GUIADO = { activo: false };
+  let tramo = null, watch = null, pos = null, prog = null, dentro = false, enMeta = false, avisados = new Set();
+  let carretera = null, carreteraT = 0, carreteraP = null, eligiendo = 0;
+  let ocultos = new Set(lee('rallyges_beta_ocultos', []));
+  let despertar = lee('rallyges_beta_despertar', false);
+
+  function lee(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (_) { return d; } }
+  function guarda(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} }
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ── geometría ── */
+  function metros(a, b) {
+    const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos((a[0] + b[0]) / 2 * r), y = (b[0] - a[0]) * r;
+    return Math.hypot(x, y) * 6371000;
+  }
+  function proyectar(p, t, acum, desde, hasta) {
+    const k = Math.cos(p[0] * Math.PI / 180), M = 111195;
+    let mejor = { off: Infinity, along: 0 };
+    for (let i = 1; i < t.length; i++) {
+      if (acum[i] < desde || acum[i - 1] > hasta) continue;
+      const ax = (t[i - 1][1] - p[1]) * M * k, ay = (t[i - 1][0] - p[0]) * M;
+      const dx = (t[i][1] - t[i - 1][1]) * M * k, dy = (t[i][0] - t[i - 1][0]) * M;
+      const u = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+      const off = Math.hypot(ax + u * dx, ay + u * dy);
+      if (off < mejor.off) mejor = { off, along: acum[i - 1] + u * (acum[i] - acum[i - 1]) };
+    }
+    return mejor;
+  }
+  function preparar(d) {
+    const t = d.track, acum = [0];
+    for (let i = 1; i < t.length; i++) acum.push(acum[i - 1] + metros(t[i - 1], t[i]));
+    const total = acum[acum.length - 1];
+    const zonas = d.zonas.map(z => {
+      const pr = proyectar([z.lat, z.lng], t, acum, 0, total);
+      if (z.tipos.includes('SALIDA')) return { ...z, along: 0, off: pr.off };
+      if (z.tipos.includes('LLEGADA')) return { ...z, along: total, off: pr.off };
+      return { ...z, along: pr.along, off: pr.off };
+    }).sort((a, b) => a.along - b.along);
+    return { ...d, acum, total, zonas };
+  }
+
+  /* ── distancias ── */
+  const fmt = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+  const tiposDe = z => z.tipos.length ? z.tipos : ['SIN TIPO'];
+  const visible = z => tiposDe(z).some(t => !ocultos.has(t));
+  function icono(z) {
+    const t = z.tipos.find(x => ICONOS[x]);
+    const src = t ? `iconos/${encodeURIComponent(ICONOS[t])}.png` : z.icono;
+    return src ? `<img src="${esc(src)}" alt="" onerror="this.replaceWith('📍')">` : '<i>📍</i>';
+  }
+
+  /* ── datos ── */
+  async function api(ruta) {
+    if (DEMO) return ruta.startsWith('/tramos') ? DEMO.tramos && { tramos: DEMO.tramos } : DEMO.detalle;
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
+    try {
+      const res = await fetch(URL_GUIADO + ruta, { signal: c.signal });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    } finally { clearTimeout(t); }
+  }
+
+  /* ── pantallas ── */
+  const panel = () => $('guiado');
+  G.abrir = async function () {
+    const n = ++eligiendo;
+    abrirHoja('<h2>¿A qué tramo vas?</h2><p>Cargando tramos…</p>');
+    try {
+      const { tramos } = await api(`/tramos?evento=${encodeURIComponent(eventoId)}`);
+      if (n !== eligiendo) return;
+      abrirHoja('<h2>¿A qué tramo vas?</h2>' + (tramos.length ? tramos.map(t =>
+        `<button class="g-tramo" data-id="${esc(t.id)}"><b>${esc(t.nombre)}</b></button>`).join('') : '<p>No hay tramos con recorrido cargado.</p>') +
+        (tramo ? '<button class="btn btn-ghost" data-accion="quitar">Solo enviar posición</button>' : ''));
+    } catch (e) {
+      if (n === eligiendo) abrirHoja(`<h2>Sin conexión con el guiado</h2><p>${esc(e.message)}. El envío de tu posición no se ve afectado.</p>`);
+    }
+  };
+
+  function abrirHoja(html) {
+    $('gHojaCuerpo').innerHTML = html + '<button class="btn btn-ghost" data-accion="cerrarHoja">Cerrar</button>';
+    $('gHoja').classList.add('show');
+  }
+  const cerrarHoja = () => { eligiendo++; $('gHoja').classList.remove('show'); };
+
+  async function elegir(id) {
+    abrirHoja('<h2>Cargando tramo…</h2>');
+    const n = ++eligiendo;
+    try {
+      const d = await api(`/tramo?id=${encodeURIComponent(id)}`);
+      if (n !== eligiendo) return;
+      tramo = preparar(d); prog = null; dentro = false; enMeta = false; carretera = null; carreteraP = null; avisados = new Set();
+      G.activo = true;
+      cerrarHoja(); hideSaver(); clearTimeout(saverIdle);
+      $('btnGuiado').classList.add('hidden');
+      panel().classList.remove('hidden');
+      pintar(); escuchar();
+    } catch (e) {
+      if (n === eligiendo) abrirHoja(`<h2>No se ha podido cargar</h2><p>${esc(e.message)}</p>`);
+    }
+  }
+
+  G.quitar = function (motivo) {
+    if (watch !== null) { clearInterval(watch); watch = null; }
+    const habia = G.activo;
+    tramo = null; G.activo = false; cerrarHoja();
+    panel()?.classList.add('hidden');
+    $('btnGuiado')?.classList.remove('hidden');
+    if (habia) { resetSaverIdle(); if (motivo) { toast(motivo); logEvent('info', motivo); } }
+  };
+
+  /* ── posición ── */
+  function escuchar() {
+    if (watch !== null) return;
+    if (DEMO) return simular();
+    // Lecturas sueltas cada 3 s. NO usar watchPosition: en las pruebas dejaba el envío en «Timeout GPS»
+    let leyendo = false;
+    const leer = () => {
+      if (leyendo || document.visibilityState !== 'visible') return;
+      leyendo = true;
+      navigator.geolocation.getCurrentPosition(
+        p => { leyendo = false; seguro(() => nueva([p.coords.latitude, p.coords.longitude])); },
+        () => { leyendo = false; }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 });
+    };
+    watch = setInterval(leer, 3000); leer();
+  }
+  function seguro(fn) { try { fn(); } catch (e) { console.error('guiado', e); } }
+
+  // Demo: 1,5 km de aproximación, parada en la salida, recorrido y 300 m más allá de meta
+  function simular() {
+    let s = -1500, espera = 4;
+    const paso = () => seguro(() => {
+      const t = tramo.track;
+      let p;
+      if (s <= 0) p = [t[0][0] + s / 111195, t[0][1]];
+      else if (s <= tramo.total) { let i = 1; while (i < t.length - 1 && tramo.acum[i] < s) i++;
+        const u = (s - tramo.acum[i - 1]) / (tramo.acum[i] - tramo.acum[i - 1] || 1);
+        p = [t[i - 1][0] + u * (t[i][0] - t[i - 1][0]), t[i - 1][1] + u * (t[i][1] - t[i - 1][1])]; }
+      else p = [t[t.length - 1][0] + (s - tramo.total) / 111195, t[t.length - 1][1]];
+      nueva(p);
+      if (s === 0 && espera-- > 0) return;
+      s = s < 0 ? Math.min(0, s + 150) : s + 80;
+    });
+    watch = setInterval(paso, 1000); paso();
+  }
+
+  function nueva(p) {
+    if (!tramo) return;
+    pos = p;
+    const t = tramo.track, a = tramo.acum;
+    // se busca cerca de donde iba (bucles y cruces); si no, en todo el tramo
+    let pr = prog === null ? null : proyectar(p, t, a, prog - 200, prog + 800);
+    if (!pr || pr.off > FUERA_M) pr = proyectar(p, t, a, 0, tramo.total);
+    const aSalida = metros(p, t[0]), aMeta = metros(p, t[t.length - 1]);
+    if (!dentro && pr.off < 60 && pr.along > 60 && pr.along < tramo.total - 30) dentro = true;
+    if (dentro && pr.off <= FUERA_M) prog = pr.along;
+    else if (!dentro) prog = null;
+    if (dentro && prog >= tramo.total - 60) enMeta = true;
+    if (enMeta && aMeta > CERRAR_TRAS_META_M) return G.quitar(`Tramo ${tramo.nombre} terminado`);
+    tramo.fuera = dentro && pr.off > FUERA_M;
+    tramo.aSalida = aSalida;
+    if (!dentro) pedirCarretera(p, aSalida);
+    pintar();
+  }
+
+  async function pedirCarretera(p, recta) {
+    if (DEMO || recta < EN_SALIDA_M) return;
+    if (carreteraP && Date.now() - carreteraT < 60000 && metros(p, carreteraP) < 500) return;
+    carreteraT = Date.now(); carreteraP = p;
+    const de = tramo;
+    try {
+      const r = await api(`/ruta?de=${p[1].toFixed(5)},${p[0].toFixed(5)}&a=${de.track[0][1].toFixed(5)},${de.track[0][0].toFixed(5)}`);
+      if (tramo === de) { carretera = r; pintar(); }
+    } catch (_) { if (tramo === de) carretera = null; }
+  }
+
+  /* ── pintado ── */
+  const distA = z => dentro && !tramo.fuera ? z.along - prog : metros(pos, [z.lat, z.lng]);
+  function pintar() {
+    if (!tramo) return;
+    const zonas = tramo.zonas.filter(visible);
+    let cab = '', lista = zonas;
+    if (!pos) cab = '<div class="g-num">…</div><p>Buscando GPS</p>';
+    else if (!dentro) {
+      const enSalida = tramo.aSalida < EN_SALIDA_M;
+      const d = carretera ? carretera.metros : tramo.aSalida;
+      cab = `<p>${enSalida ? 'Estás en la salida' : 'A la salida'}</p><div class="g-num">${enSalida ? '0 m' : fmt(d)}</div>` +
+        (enSalida ? '' : `<p>${carretera ? `por carretera · ${Math.round(carretera.segundos / 60)} min` : 'en línea recta'}</p>`) +
+        (carretera && !enSalida ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
+      if (enSalida) lista = zonas; else lista = [];
+    } else {
+      const delante = tramo.fuera ? zonas : zonas.filter(z => z.along >= prog - 30);
+      const sig = delante[0];
+      cab = tramo.fuera ? '<p class="g-aviso">Fuera del recorrido · distancias en línea recta</p>' : '';
+      if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-num">${fmt(Math.max(0, distA(sig)))}</div></div></div>`;
+      else cab += '<p>No quedan puntos por delante</p>';
+      lista = delante.slice(1);
+    }
+    const filas = lista.map(z => {
+      let d = '—';
+      if (pos) d = dentro && !tramo.fuera ? fmt(Math.max(0, distA(z))) : (!dentro && tramo.aSalida < EN_SALIDA_M ? fmt(z.along) : fmt(distA(z)));
+      return `<li>${icono(z)}<span>${esc(z.nombre)}${z.off > FUERA_M ? `<small>a ${fmt(z.off)} del recorrido</small>` : ''}</span><b>${d}</b></li>`;
+    }).join('');
+    $('gTitulo').textContent = tramo.nombre;
+    $('gCab').innerHTML = cab;
+    $('gLista').innerHTML = filas;
+    avisar(zonas);
+  }
+
+  // Opción: despertar la pantalla negra a 200 m de un punto (una vez por punto)
+  function avisar(zonas) {
+    if (!pos) return;
+    for (const z of zonas) {
+      const d = distA(z);
+      if (d >= 0 && d <= DESPERTAR_M && !avisados.has(z.id)) {
+        avisados.add(z.id);
+        if (despertar && $('saver').classList.contains('show')) hideSaver();
+      }
+    }
+  }
+
+  function filtro() {
+    const tipos = [...new Set(tramo.zonas.flatMap(tiposDe))].sort();
+    abrirHoja('<h2>Qué quiero ver</h2>' + tipos.map(t =>
+      `<label class="g-check"><input type="checkbox" data-tipo="${esc(t)}" ${ocultos.has(t) ? '' : 'checked'}> ${esc(t)}</label>`).join('') +
+      `<label class="g-check g-sep"><input type="checkbox" data-despertar ${despertar ? 'checked' : ''}> En pantalla negra, encender a 200 m de un punto</label>`);
+  }
+
+  document.addEventListener('click', e => seguro(() => {
+    const b = e.target.closest('[data-accion], .g-tramo');
+    if (!b) return;
+    if (b.classList.contains('g-tramo')) return void elegir(b.dataset.id);
+    const a = b.dataset.accion;
+    if (a === 'cerrarHoja') cerrarHoja();
+    else if (a === 'quitar') G.quitar();
+    else if (a === 'filtro') filtro();
+    else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la salida</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${tramo.track[0][1].toFixed(5)},${tramo.track[0][0].toFixed(5)}">`);
+  }));
+  document.addEventListener('change', e => seguro(() => {
+    const c = e.target;
+    if (c.dataset.tipo) { c.checked ? ocultos.delete(c.dataset.tipo) : ocultos.add(c.dataset.tipo); guarda('rallyges_beta_ocultos', [...ocultos]); pintar(); }
+    if (c.hasAttribute('data-despertar')) { despertar = c.checked; guarda('rallyges_beta_despertar', despertar); }
+  }));
+})();
