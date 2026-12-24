@@ -263,10 +263,11 @@
       const delante = zonas.filter(z => distA(z) >= -30);
       if (inv) delante.reverse();
       const sig = delante[0];
-      const largoTramo = tramo.fin - tramo.ini, hecho = Math.min(largoTramo, Math.max(0, prog - tramo.ini));
+      const largoTramo = tramo.fin - tramo.ini, avance = Math.min(largoTramo, Math.max(0, prog - tramo.ini));
+      const hecho = inv ? largoTramo - avance : avance;   // en inverso se cuenta desde la llegada
       cab = (inv ? '<div class="g-inv">⇦ Sentido inverso</div>' : '') +
         `<div class="g-odo"><div><small>Recorrido</small><b>${km(hecho)}</b></div>` +
-        `<div><small>${inv ? 'Hasta la salida' : 'Hasta la meta'}</small><b>${km(inv ? hecho : largoTramo - hecho)}</b></div></div>`;
+        `<div><small>${inv ? 'Hasta la salida' : 'Hasta la meta'}</small><b>${km(inv ? avance : largoTramo - hecho)}</b></div></div>`;
       if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-num">${fmt(Math.max(0, distA(sig)))}</div></div></div>`;
       else cab += '<p>No quedan puntos por delante</p>';
       lista = delante.slice(1);
