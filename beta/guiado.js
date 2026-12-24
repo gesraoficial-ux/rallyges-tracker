@@ -73,6 +73,8 @@
   }
 
   /* ── pantallas ── */
+  const APARTADO_M = 50;   // puntos a más distancia del track llevan aviso
+  const aviso = z => z.off > APARTADO_M ? `<small class="g-apart">a ${fmt(z.off)} del recorrido</small>` : '';
   const panel = () => $('guiado');
   G.abrir = async function () {
     const n = ++eligiendo;
@@ -268,7 +270,7 @@
       cab = (inv ? '<div class="g-inv">⇦ Sentido inverso</div>' : '') +
         `<div class="g-odo"><div><small>Recorrido</small><b>${km(hecho)}</b></div>` +
         `<div><small>${inv ? 'Hasta la salida' : 'Hasta la meta'}</small><b>${km(inv ? avance : largoTramo - hecho)}</b></div></div>`;
-      if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-num">${fmt(Math.max(0, distA(sig)))}</div></div></div>`;
+      if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b>${aviso(sig)}<div class="g-num">${fmt(Math.max(0, distA(sig)))}</div></div></div>`;
       else cab += '<p>No quedan puntos por delante</p>';
       lista = delante.slice(1);
     }
@@ -278,7 +280,7 @@
       else if (pos && !tramo.haciaMeta && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini) d = fmt(z.along - tramo.ini);
       else if (pos && tramo.haciaMeta && tramo.aMeta < EN_SALIDA_M && z.along <= tramo.fin) d = fmt(tramo.fin - z.along);
       else if (pos) d = fmt(distA(z));
-      return `<li>${icono(z)}<span>${esc(z.nombre)}${z.off > FUERA_M ? `<small>a ${fmt(z.off)} del recorrido</small>` : ''}</span><b>${d}</b></li>`;
+      return `<li>${icono(z)}<span>${esc(z.nombre)}${aviso(z)}</span><b>${d}</b></li>`;
     }).join('');
     $('gTitulo').textContent = tramo.nombre;
     $('gCab').innerHTML = cab;
