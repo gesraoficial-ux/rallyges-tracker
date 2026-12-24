@@ -46,7 +46,7 @@
     const punto = tipo => zonas.filter(z => z.tipos.includes(tipo)).sort((a, b) => a.off - b.off)[0];
     const s = punto('SALIDA'), l = punto('LLEGADA');
     const ini = s ? s.along : 0, fin = l && l.along > ini ? l.along : total;
-    return { ...d, acum, total, zonas, ini, fin, sentido: 1, extremo: null, nGiro: 0, nFuera: 0, fuera: false, off: 0,
+    return { ...d, acum, total, zonas, ini, fin, sentido: 1, porMeta: false, haciaMeta: false, extremo: null, nGiro: 0, nFuera: 0, fuera: false, off: 0,
       salida: s ? [s.lat, s.lng] : t[0], meta: l ? [l.lat, l.lng] : t[t.length - 1] };
   }
 
@@ -166,7 +166,15 @@
     tramo.aSalida = aSalida; tramo.off = pr.off;
 
     if (!dentro) {
-      if (pr.off < 60 && pr.along > tramo.ini + 60 && pr.along < tramo.fin - 30) { dentro = true; prog = tramo.extremo = pr.along; }
+      // ¿viene por la llegada?
+      if (aSalida < EN_SALIDA_M) tramo.porMeta = false;
+      else if (aMeta < 150) tramo.porMeta = true;
+      const haciaMeta = aMeta < aSalida;                      // el extremo que le queda más cerca
+      if (haciaMeta !== tramo.haciaMeta) { tramo.haciaMeta = haciaMeta; carretera = null; carreteraP = null; }
+      if (pr.off < 60 && pr.along > tramo.ini + 60 && pr.along < tramo.fin - 30) {
+        dentro = true; prog = tramo.extremo = pr.along;
+        if (tramo.porMeta && pr.along > tramo.fin - 400) tramo.sentido = -1;   // inverso desde el primer momento
+      }
     } else if (enMeta) {
       // tras la meta: si vuelve por el recorrido sigue el tramo; si se aleja, se cierra
       if (pr.off <= 40 && pr.along < tramo.fin - 100) { enMeta = false; prog = pr.along; }
@@ -182,7 +190,8 @@
       sentido(pr.along);
     }
     if (dentro && !tramo.fuera && tramo.sentido > 0 && prog >= tramo.fin - 60) enMeta = true;
-    if (!dentro) pedirCarretera(p, aSalida);
+    tramo.aMeta = aMeta;
+    if (!dentro) pedirCarretera(p, tramo.haciaMeta ? aMeta : aSalida);
     pintar();
   }
 
@@ -195,7 +204,7 @@
   }
   function volverASalida() {
     dentro = false; prog = null; avisados = new Set();
-    Object.assign(tramo, { sentido: 1, extremo: null, nGiro: 0, nFuera: 0, fuera: false });
+    Object.assign(tramo, { sentido: 1, porMeta: false, extremo: null, nGiro: 0, nFuera: 0, fuera: false });
   }
 
   /* ── pitido al salirse del recorrido ── */
@@ -217,14 +226,16 @@
     });
   }
 
+  const destino = () => tramo.haciaMeta ? tramo.meta : tramo.salida;
+
   async function pedirCarretera(p, recta) {
     if (DEMO || recta < EN_SALIDA_M) return;
     if (carreteraP && Date.now() - carreteraT < 60000 && metros(p, carreteraP) < 500) return;
     carreteraT = Date.now(); carreteraP = p;
-    const de = tramo;
+    const de = tramo, haciaMeta = tramo.haciaMeta, d = haciaMeta ? tramo.meta : tramo.salida;
     try {
-      const r = await api(`/ruta?de=${p[1].toFixed(5)},${p[0].toFixed(5)}&a=${de.salida[1].toFixed(5)},${de.salida[0].toFixed(5)}`);
-      if (tramo === de) { carretera = r; pintar(); }
+      const r = await api(`/ruta?de=${p[1].toFixed(5)},${p[0].toFixed(5)}&a=${d[1].toFixed(5)},${d[0].toFixed(5)}`);
+      if (tramo === de && de.haciaMeta === haciaMeta) { carretera = r; pintar(); }
     } catch (_) { if (tramo === de) carretera = null; }
   }
 
@@ -237,12 +248,13 @@
     let cab = '', lista = zonas;
     if (!pos) cab = '<div class="g-num">…</div><p>Buscando GPS</p>';
     else if (!dentro) {
-      const enSalida = tramo.aSalida < EN_SALIDA_M;
-      const d = carretera ? carretera.metros : tramo.aSalida;
-      cab = `<p>${enSalida ? 'Estás en la salida' : 'A la salida'}</p><div class="g-num">${enSalida ? '0 m' : fmt(d)}</div>` +
-        (enSalida ? '' : `<p>${carretera ? `por carretera · ${Math.round(carretera.segundos / 60)} min` : 'en línea recta'}</p>`) +
-        (carretera && !enSalida ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
-      if (enSalida) lista = zonas; else lista = [];
+      const meta = tramo.haciaMeta, nombre = meta ? 'llegada' : 'salida';
+      const recta = meta ? tramo.aMeta : tramo.aSalida, enExtremo = recta < EN_SALIDA_M;
+      const d = carretera ? carretera.metros : recta;
+      cab = `<p>${enExtremo ? 'Estás en la ' + nombre : 'A la ' + nombre}</p><div class="g-num">${enExtremo ? '0 m' : fmt(d)}</div>` +
+        (enExtremo ? '' : `<p>${carretera ? `por carretera · ${Math.round(carretera.segundos / 60)} min` : 'en línea recta'}</p>`) +
+        (carretera && !enExtremo ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
+      lista = !enExtremo ? [] : meta ? [...zonas].reverse() : zonas;
     } else if (tramo.fuera) {
       cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p></div>`;
       lista = [];
@@ -261,7 +273,10 @@
     }
     const filas = lista.map(z => {
       let d = '—';
-      if (pos) d = dentro ? fmt(Math.max(0, distA(z))) : (!dentro && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini ? fmt(z.along - tramo.ini) : fmt(distA(z)));
+      if (pos && dentro) d = fmt(Math.max(0, distA(z)));
+      else if (pos && !tramo.haciaMeta && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini) d = fmt(z.along - tramo.ini);
+      else if (pos && tramo.haciaMeta && tramo.aMeta < EN_SALIDA_M && z.along <= tramo.fin) d = fmt(tramo.fin - z.along);
+      else if (pos) d = fmt(distA(z));
       return `<li>${icono(z)}<span>${esc(z.nombre)}${z.off > FUERA_M ? `<small>a ${fmt(z.off)} del recorrido</small>` : ''}</span><b>${d}</b></li>`;
     }).join('');
     $('gTitulo').textContent = tramo.nombre;
@@ -297,7 +312,7 @@
     if (a === 'cerrarHoja') cerrarHoja();
     else if (a === 'quitar') G.quitar();
     else if (a === 'filtro') filtro();
-    else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la salida</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${tramo.salida[1].toFixed(5)},${tramo.salida[0].toFixed(5)}">`);
+    else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la ${tramo.haciaMeta ? 'llegada' : 'salida'}</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${destino()[1].toFixed(5)},${destino()[0].toFixed(5)}">`);
   }));
   document.addEventListener('change', e => seguro(() => {
     const c = e.target;
