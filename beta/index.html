@@ -158,7 +158,15 @@
   #gCab .g-aviso { color: var(--warn); }
   .g-sig { display: flex; align-items: center; gap: 16px; justify-content: center; }
   .g-sig img { width: 72px; height: 72px; object-fit: contain; }
-  .g-sig b { display: block; text-transform: uppercase; color: var(--orange); }
+  .g-sig b { display: block; text-transform: uppercase; color: var(--orange); font: 800 25px/1.1 'Barlow Condensed', sans-serif; }
+  .g-odo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .g-odo div { background: var(--navy); border-radius: 12px; padding: 8px; }
+  .g-odo small { display: block; color: var(--muted); font-size: 12px; text-transform: uppercase; }
+  .g-odo b { font: 800 30px 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; }
+  .g-inv { background: var(--warn); color: #231a00; border-radius: 10px; padding: 6px; margin-bottom: 8px; font-weight: 700; text-transform: uppercase; }
+  .g-fuera { background: var(--sos); border-radius: 12px; padding: 12px; }
+  .g-fuera b { font: 800 30px 'Barlow Condensed', sans-serif; text-transform: uppercase; }
+  #gCab .g-fuera p { color: #fff; }
   .g-sig small { color: var(--muted); }
   #gLista { list-style: none; max-height: 260px; overflow-y: auto; }
   #gLista li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--navy-3); text-align: left; }
@@ -642,6 +650,6 @@
   <div class="sv-hint">Toca la pantalla para volver</div>
 </div>
 <script src="demo-datos.js"></script>
-<script src="guiado.js"></script>
+<script src="guiado.js?v=2"></script>
 </body>
 </html>

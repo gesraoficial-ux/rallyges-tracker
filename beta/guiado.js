@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   const URL_GUIADO = 'https://rallyges-guiado.avacac.workers.dev';
-  const EN_SALIDA_M = 80, FUERA_M = 150, CERRAR_TRAS_META_M = 200, DESPERTAR_M = 200;
+  const EN_SALIDA_M = 80, FUERA_M = 100, VUELTA_M = 70, GIRO_M = 50, CERRAR_TRAS_META_M = 200, DESPERTAR_M = 200;
   const DEMO = new URLSearchParams(location.search).has('demo') && window.GUIADO_DEMO;
   const ICONOS = { 'SALIDA': 'SALIDA', 'LLEGADA': 'LLEGADA', 'RADIO INTERMEDIO': 'RADIOINTERMEDIO', 'SEGURIDAD': 'SEGURIDAD',
     'ZONA DE PRENSA': 'ZONADEPRENSA', 'BÁSCULA': 'BEESCULA', 'CONTROL ACCESO': 'CONTROL_ACCESO', 'ZONA DE PÚBLICO': 'ZONADEPÚBLICO' };
@@ -46,7 +46,7 @@
     const punto = tipo => zonas.filter(z => z.tipos.includes(tipo)).sort((a, b) => a.off - b.off)[0];
     const s = punto('SALIDA'), l = punto('LLEGADA');
     const ini = s ? s.along : 0, fin = l && l.along > ini ? l.along : total;
-    return { ...d, acum, total, zonas, ini, fin,
+    return { ...d, acum, total, zonas, ini, fin, sentido: 1, extremo: null, nGiro: 0, nFuera: 0, fuera: false, off: 0,
       salida: s ? [s.lat, s.lng] : t[0], meta: l ? [l.lat, l.lng] : t[t.length - 1] };
   }
 
@@ -160,18 +160,61 @@
     pos = p;
     const t = tramo.track, a = tramo.acum;
     // se busca cerca de donde iba (bucles y cruces); si no, en todo el tramo
-    let pr = prog === null ? null : proyectar(p, t, a, prog - 200, prog + 800);
+    let pr = prog === null ? null : proyectar(p, t, a, prog - 800, prog + 800);
     if (!pr || pr.off > FUERA_M) pr = proyectar(p, t, a, 0, tramo.total);
     const aSalida = metros(p, tramo.salida), aMeta = metros(p, tramo.meta);
-    if (!dentro && pr.off < 60 && pr.along > tramo.ini + 60 && pr.along < tramo.fin - 30) dentro = true;
-    if (dentro && pr.off <= FUERA_M) prog = pr.along;
-    else if (!dentro) prog = null;
-    if (dentro && prog >= tramo.fin - 60) enMeta = true;
-    if (enMeta && aMeta > CERRAR_TRAS_META_M) return G.quitar(`Tramo ${tramo.nombre} terminado`);
-    tramo.fuera = dentro && pr.off > FUERA_M;
-    tramo.aSalida = aSalida;
+    tramo.aSalida = aSalida; tramo.off = pr.off;
+
+    if (!dentro) {
+      if (pr.off < 60 && pr.along > tramo.ini + 60 && pr.along < tramo.fin - 30) { dentro = true; prog = tramo.extremo = pr.along; }
+    } else if (enMeta) {
+      // tras la meta: si vuelve por el recorrido sigue el tramo; si se aleja, se cierra
+      if (pr.off <= 40 && pr.along < tramo.fin - 100) { enMeta = false; prog = pr.along; }
+      else if (aMeta > CERRAR_TRAS_META_M) return G.quitar(`Tramo ${tramo.nombre} terminado`);
+      else if (pr.off <= FUERA_M) prog = pr.along;
+    } else if (tramo.sentido < 0 && pr.along <= tramo.ini + 60 && (aSalida < EN_SALIDA_M || pr.off <= FUERA_M)) {
+      volverASalida();                                        // ha llegado a la salida en inverso
+    } else if (tramo.fuera ? pr.off > VUELTA_M : pr.off > FUERA_M) {
+      if (!tramo.fuera && ++tramo.nFuera >= 2) { tramo.fuera = true; alarma(); }   // 2 lecturas seguidas
+    } else {
+      if (tramo.fuera) tramo.extremo = pr.along;              // ha retomado el recorrido
+      tramo.fuera = false; tramo.nFuera = 0; prog = pr.along;
+      sentido(pr.along);
+    }
+    if (dentro && !tramo.fuera && tramo.sentido > 0 && prog >= tramo.fin - 60) enMeta = true;
     if (!dentro) pedirCarretera(p, aSalida);
     pintar();
+  }
+
+  // Cambia de sentido al retroceder GIRO_M en dos lecturas seguidas
+  function sentido(along) {
+    const s = tramo.sentido;
+    if ((along - tramo.extremo) * s >= 0) { tramo.extremo = along; tramo.nGiro = 0; return; }
+    if ((tramo.extremo - along) * s < GIRO_M || ++tramo.nGiro < 2) return;
+    tramo.sentido = -s; tramo.extremo = along; tramo.nGiro = 0; avisados = new Set();
+  }
+  function volverASalida() {
+    dentro = false; prog = null; avisados = new Set();
+    Object.assign(tramo, { sentido: 1, extremo: null, nGiro: 0, nFuera: 0, fuera: false });
+  }
+
+  /* ── pitido al salirse del recorrido ── */
+  let audio = null;
+  function prepararAudio() {                                  // solo se puede desde un toque del usuario
+    try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (_) {}
+  }
+  function alarma() {
+    if ($('saver').classList.contains('show')) hideSaver();
+    logEvent('warn', 'Has salido del recorrido del tramo');
+    seguro(() => {
+      if (!audio) return;
+      audio.resume();
+      for (let i = 0; i < 3; i++) {
+        const o = audio.createOscillator(), g = audio.createGain(), t0 = audio.currentTime + i * 0.45;
+        o.type = 'square'; o.frequency.value = 1200; g.gain.value = 0.35;
+        o.connect(g).connect(audio.destination); o.start(t0); o.stop(t0 + 0.3);
+      }
+    });
   }
 
   async function pedirCarretera(p, recta) {
@@ -186,7 +229,8 @@
   }
 
   /* ── pintado ── */
-  const distA = z => dentro && !tramo.fuera ? z.along - prog : metros(pos, [z.lat, z.lng]);
+  const distA = z => dentro && !tramo.fuera ? (z.along - prog) * tramo.sentido : metros(pos, [z.lat, z.lng]);
+  const km = m => `${(Math.max(0, m) / 1000).toFixed(2).replace('.', ',')} km`;
   function pintar() {
     if (!tramo) return;
     const zonas = tramo.zonas.filter(visible);
@@ -199,17 +243,25 @@
         (enSalida ? '' : `<p>${carretera ? `por carretera · ${Math.round(carretera.segundos / 60)} min` : 'en línea recta'}</p>`) +
         (carretera && !enSalida ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
       if (enSalida) lista = zonas; else lista = [];
+    } else if (tramo.fuera) {
+      cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p></div>`;
+      lista = [];
     } else {
-      const delante = tramo.fuera ? zonas : zonas.filter(z => z.along >= prog - 30);
+      const inv = tramo.sentido < 0;
+      const delante = zonas.filter(z => distA(z) >= -30);
+      if (inv) delante.reverse();
       const sig = delante[0];
-      cab = tramo.fuera ? '<p class="g-aviso">Fuera del recorrido · distancias en línea recta</p>' : '';
+      const largoTramo = tramo.fin - tramo.ini, hecho = Math.min(largoTramo, Math.max(0, prog - tramo.ini));
+      cab = (inv ? '<div class="g-inv">⇦ Sentido inverso</div>' : '') +
+        `<div class="g-odo"><div><small>Recorrido</small><b>${km(hecho)}</b></div>` +
+        `<div><small>${inv ? 'Hasta la salida' : 'Hasta la meta'}</small><b>${km(inv ? hecho : largoTramo - hecho)}</b></div></div>`;
       if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-num">${fmt(Math.max(0, distA(sig)))}</div></div></div>`;
       else cab += '<p>No quedan puntos por delante</p>';
       lista = delante.slice(1);
     }
     const filas = lista.map(z => {
       let d = '—';
-      if (pos) d = dentro && !tramo.fuera ? fmt(Math.max(0, distA(z))) : (!dentro && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini ? fmt(z.along - tramo.ini) : fmt(distA(z)));
+      if (pos) d = dentro ? fmt(Math.max(0, distA(z))) : (!dentro && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini ? fmt(z.along - tramo.ini) : fmt(distA(z)));
       return `<li>${icono(z)}<span>${esc(z.nombre)}${z.off > FUERA_M ? `<small>a ${fmt(z.off)} del recorrido</small>` : ''}</span><b>${d}</b></li>`;
     }).join('');
     $('gTitulo').textContent = tramo.nombre;
@@ -220,7 +272,7 @@
 
   // Opción: despertar la pantalla negra a 200 m de un punto (una vez por punto)
   function avisar(zonas) {
-    if (!pos) return;
+    if (!pos || tramo.fuera) return;
     for (const z of zonas) {
       const d = distA(z);
       if (d >= 0 && d <= DESPERTAR_M && !avisados.has(z.id)) {
@@ -240,7 +292,7 @@
   document.addEventListener('click', e => seguro(() => {
     const b = e.target.closest('[data-accion], .g-tramo');
     if (!b) return;
-    if (b.classList.contains('g-tramo')) return void elegir(b.dataset.id);
+    if (b.classList.contains('g-tramo')) { prepararAudio(); return void elegir(b.dataset.id); }
     const a = b.dataset.accion;
     if (a === 'cerrarHoja') cerrarHoja();
     else if (a === 'quitar') G.quitar();
