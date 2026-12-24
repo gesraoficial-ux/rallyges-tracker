@@ -37,6 +37,33 @@
     }
     return mejor;
   }
+  // Rumbo en grados (0 = norte) de a hacia b
+  function rumboEntre(a, b) {
+    const x = (b[1] - a[1]) * Math.cos((a[0] + b[0]) / 2 * Math.PI / 180), y = b[0] - a[0];
+    return (Math.atan2(x, y) * 180 / Math.PI + 360) % 360;
+  }
+  function puntoEn(t, acum, along) {
+    let i = 1;
+    while (i < t.length - 1 && acum[i] < along) i++;
+    const u = Math.max(0, Math.min(1, (along - acum[i - 1]) / (acum[i] - acum[i - 1] || 1)));
+    return [t[i - 1][0] + u * (t[i][0] - t[i - 1][0]), t[i - 1][1] + u * (t[i][1] - t[i - 1][1])];
+  }
+  // Rumbo de marcha: se calcula con el desplazamiento (la brújula del móvil no es fiable dentro del coche)
+  let marcha = null, marchaRef = null, marchaT = 0;
+  function actualizarMarcha(p) {
+    if (!marchaRef) { marchaRef = p; return; }
+    if (metros(marchaRef, p) < 12) return;
+    marcha = rumboEntre(marchaRef, p); marchaRef = p; marchaT = Date.now();
+  }
+  function brujula() {
+    const destino = tramo.reenganche;
+    const enMarcha = marcha !== null && Date.now() - marchaT < 15000;
+    const giro = (destino - (enMarcha ? marcha : 0) + 360) % 360;
+    const lado = giro < 30 || giro > 330 ? 'De frente' : giro >= 150 && giro <= 210 ? 'Detrás de ti' : giro < 180 ? 'A tu derecha' : 'A tu izquierda';
+    const cardinal = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'][Math.round(destino / 45) % 8];
+    return `<div class="g-brujula">${enMarcha ? '' : '<span>N</span>'}<svg viewBox="0 0 100 100" style="transform:rotate(${Math.round(giro)}deg)"><path d="M50 6 L80 82 L50 66 L20 82 Z" fill="#fff"/></svg></div>` +
+      `<p class="g-lado">${enMarcha ? lado : 'Hacia el ' + cardinal}</p>` + (enMarcha ? '' : '<p>Avanza unos metros para orientar la flecha</p>');
+  }
   function preparar(d) {
     const t = d.track, acum = [0];
     for (let i = 1; i < t.length; i++) acum.push(acum[i - 1] + metros(t[i - 1], t[i]));
@@ -102,7 +129,7 @@
     try {
       const d = await api(`/tramo?id=${encodeURIComponent(id)}`);
       if (n !== eligiendo) return;
-      tramo = preparar(d); prog = null; dentro = false; enMeta = false; carretera = null; carreteraP = null; avisados = new Set();
+      tramo = preparar(d); marcha = marchaRef = null; prog = null; dentro = false; enMeta = false; carretera = null; carreteraP = null; avisados = new Set();
       G.activo = true;
       cerrarHoja(); hideSaver(); clearTimeout(saverIdle);
       $('btnGuiado').classList.add('hidden');
@@ -160,12 +187,14 @@
   function nueva(p) {
     if (!tramo) return;
     pos = p;
+    actualizarMarcha(p);
     const t = tramo.track, a = tramo.acum;
     // se busca cerca de donde iba (bucles y cruces); si no, en todo el tramo
     let pr = prog === null ? null : proyectar(p, t, a, prog - 800, prog + 800);
     if (!pr || pr.off > FUERA_M) pr = proyectar(p, t, a, 0, tramo.total);
     const aSalida = metros(p, tramo.salida), aMeta = metros(p, tramo.meta);
     tramo.aSalida = aSalida; tramo.off = pr.off;
+    tramo.reenganche = rumboEntre(p, puntoEn(t, a, pr.along));
 
     if (!dentro) {
       // ¿viene por la llegada?
@@ -258,7 +287,7 @@
         (carretera && !enExtremo ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
       lista = !enExtremo ? [] : meta ? [...zonas].reverse() : zonas;
     } else if (tramo.fuera) {
-      cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p></div>`;
+      cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p>${brujula()}</div>`;
       lista = [];
     } else {
       const inv = tramo.sentido < 0;
