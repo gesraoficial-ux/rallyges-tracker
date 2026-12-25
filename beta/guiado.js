@@ -261,15 +261,56 @@
 
   const destino = () => tramo.haciaMeta ? tramo.meta : tramo.salida;
 
+  // Ruta por carretera: se pide una vez y el móvil va descontando lo recorrido sobre su trazado
+  const SALIDO_RUTA_M = 80;   // a más distancia del trazado, se pide una ruta nueva
+  function descifrar(txt) {
+    const pts = []; let i = 0, lat = 0, lng = 0;
+    const leer = () => { let r = 0, d = 0, c; do { c = txt.charCodeAt(i++) - 63; r |= (c & 31) << d; d += 5; } while (c >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
+    while (i < txt.length) { lat += leer(); lng += leer(); pts.push([lat / 1e5, lng / 1e5]); }
+    return pts;
+  }
+  function prepararRuta(r) {
+    const ruta = { metros: r.metros, segundos: r.segundos, total: r.metros, tiempo: r.segundos };
+    if (!r.linea) return ruta;   // Worker antiguo: solo la cifra
+    const pts = descifrar(r.linea), acum = [0];
+    for (let i = 1; i < pts.length; i++) acum.push(acum[i - 1] + metros(pts[i - 1], pts[i]));
+    if (acum[pts.length - 1] > 0) Object.assign(ruta, { pts, acum, i: 1 });
+    return ruta;
+  }
+  // Actualiza lo que queda según la posición. Devuelve false si se ha salido de la ruta
+  function avanzar(r, p) {
+    const k = Math.cos(p[0] * Math.PI / 180) * 111320;
+    let mejor = Infinity, along = 0, seg = r.i;
+    // primero desde donde iba (ida y vuelta por la misma calle); si ahí no está, toda la ruta
+    for (const desde of [Math.max(1, r.i - 3), 1]) {
+      for (let i = desde; i < r.pts.length; i++) {
+        const a = r.pts[i - 1], b = r.pts[i];
+        const ax = (a[1] - p[1]) * k, ay = (a[0] - p[0]) * 111320, dx = (b[1] - a[1]) * k, dy = (b[0] - a[0]) * 111320;
+        const t = Math.max(0, Math.min(1, -(ax * dx + ay * dy) / (dx * dx + dy * dy || 1)));
+        const d = Math.hypot(ax + t * dx, ay + t * dy);
+        if (d < mejor - 5) { mejor = d; seg = i; along = r.acum[i - 1] + t * (r.acum[i] - r.acum[i - 1]); }
+      }
+      if (mejor <= SALIDO_RUTA_M) break;
+    }
+    if (mejor > SALIDO_RUTA_M) return false;
+    const queda = 1 - along / r.acum[r.acum.length - 1];
+    r.i = seg; r.metros = r.total * queda; r.segundos = r.tiempo * queda;
+    return true;
+  }
+
   async function pedirCarretera(p, recta) {
     if (DEMO || recta < EN_SALIDA_M) return;
-    if (carreteraP && Date.now() - carreteraT < 60000 && metros(p, carreteraP) < 500) return;
+    const conLinea = carretera && carretera.pts;
+    if (conLinea) {
+      if (avanzar(carretera, p)) return;
+      if (Date.now() - carreteraT < 20000) return;   // fuera de la ruta: como mucho cada 20 s
+    } else if (carreteraP && Date.now() - carreteraT < 60000 && metros(p, carreteraP) < 500) return;
     carreteraT = Date.now(); carreteraP = p;
     const de = tramo, haciaMeta = tramo.haciaMeta, d = haciaMeta ? tramo.meta : tramo.salida;
     try {
       const r = await api(`/ruta?de=${p[1].toFixed(5)},${p[0].toFixed(5)}&a=${d[1].toFixed(5)},${d[0].toFixed(5)}`);
-      if (tramo === de && de.haciaMeta === haciaMeta) { carretera = r; pintar(); }
-    } catch (_) { if (tramo === de) carretera = null; }
+      if (tramo === de && de.haciaMeta === haciaMeta) { carretera = prepararRuta(r); pintar(); }
+    } catch (_) { if (tramo === de && !(carretera && carretera.pts)) carretera = null; }   // sin cobertura se conserva la ruta
   }
 
   /* ── pintado ── */
