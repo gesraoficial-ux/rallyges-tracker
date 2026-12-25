@@ -55,12 +55,12 @@
     if (metros(marchaRef, p) < 12) return;
     marcha = rumboEntre(marchaRef, p); marchaRef = p; marchaT = Date.now();
   }
-  function brujula() {
-    const destino = tramo.reenganche;
+  function brujula(destino = tramo.reenganche, mini = false) {
     const enMarcha = marcha !== null && Date.now() - marchaT < 15000;
     const giro = (destino - (enMarcha ? marcha : 0) + 360) % 360;
     const lado = giro < 30 || giro > 330 ? 'De frente' : giro >= 150 && giro <= 210 ? 'Detrás de ti' : giro < 180 ? 'A tu derecha' : 'A tu izquierda';
     const cardinal = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'][Math.round(destino / 45) % 8];
+    if (mini) return `<div class="g-brujula g-mini"><svg viewBox="0 0 100 100" style="transform:rotate(${Math.round(giro)}deg)"><path d="M50 6 L80 82 L50 66 L20 82 Z" fill="#fff"/></svg></div>`;
     return `<div class="g-brujula">${enMarcha ? '' : '<span>N</span>'}<svg viewBox="0 0 100 100" style="transform:rotate(${Math.round(giro)}deg)"><path d="M50 6 L80 82 L50 66 L20 82 Z" fill="#fff"/></svg></div>` +
       `<p class="g-lado">${enMarcha ? lado : 'Hacia el ' + cardinal}</p>` + (enMarcha ? '' : '<p>Avanza unos metros para orientar la flecha</p>');
   }
@@ -284,6 +284,7 @@
       const d = carretera ? carretera.metros : recta;
       cab = `<p>${enExtremo ? 'Estás en la ' + nombre : 'A la ' + nombre}</p><div class="g-num">${enExtremo ? '0 m' : fmt(d)}</div>` +
         (enExtremo ? '' : `<p>${carretera ? `por carretera · ${Math.round(carretera.segundos / 60)} min` : 'en línea recta'}</p>`) +
+        (enExtremo ? '' : brujula(rumboEntre(pos, meta ? tramo.meta : tramo.salida))) +
         (carretera && !enExtremo ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
       lista = !enExtremo ? [] : meta ? [...zonas].reverse() : zonas;
     } else if (tramo.fuera) {
@@ -299,7 +300,7 @@
       cab = (inv ? '<div class="g-inv">⇦ Sentido inverso</div>' : '') +
         `<div class="g-odo"><div><small>Recorrido</small><b>${km(hecho)}</b></div>` +
         `<div><small>${inv ? 'Hasta la salida' : 'Hasta la meta'}</small><b>${km(inv ? avance : largoTramo - hecho)}</b></div></div>`;
-      if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b>${aviso(sig)}<div class="g-num">${fmt(Math.max(0, distA(sig)))}</div></div></div>`;
+      if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b>${aviso(sig)}<div class="g-fila"><div class="g-num">${fmt(Math.max(0, distA(sig)))}</div>${distA(sig) > 30 ? brujula(rumboEntre(pos, [sig.lat, sig.lng]), true) : ''}</div></div></div>`;
       else cab += '<p>No quedan puntos por delante</p>';
       lista = delante.slice(1);
     }
