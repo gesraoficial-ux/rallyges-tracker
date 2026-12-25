@@ -309,6 +309,7 @@
         const sig = previos[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
         cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida</small><b>${fmt(d)}</b></div></div>` +
           `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div></div></div>` +
+          `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>` +
           (carretera ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta a la salida</button>' : '');
         lista = [...previos.slice(1), ...zonas.filter(z => z.tipos.includes('SALIDA'))];
       }
@@ -370,6 +371,7 @@
     if (a === 'cerrarHoja') cerrarHoja();
     else if (a === 'quitar') G.quitar();
     else if (a === 'filtro') filtro();
+    else if (a === 'saltar') { pasados.add(b.dataset.id); pintar(); }   // solo puntos previos
     else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la ${tramo.haciaMeta ? 'llegada' : 'salida'}</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${destino()[1].toFixed(5)},${destino()[0].toFixed(5)}">`);
   }));
   document.addEventListener('change', e => seguro(() => {
