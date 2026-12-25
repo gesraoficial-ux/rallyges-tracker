@@ -209,7 +209,7 @@
     } else if (enMeta) {
       // tras la meta: si vuelve por el recorrido sigue el tramo; si se aleja, se cierra
       if (pr.off <= 40 && pr.along < tramo.fin - 100) { enMeta = false; prog = pr.along; }
-      else if (aMeta > CERRAR_TRAS_META_M) return G.quitar(`Tramo ${tramo.nombre} terminado`);
+      else if (aMeta > CERRAR_TRAS_META_M && !pendientesMeta().length) return G.quitar(`Tramo ${tramo.nombre} terminado`);
       else if (pr.off <= FUERA_M) prog = pr.along;
     } else if (tramo.sentido < 0 && pr.along <= tramo.ini + 60 && (aSalida < EN_SALIDA_M || pr.off <= FUERA_M)) {
       volverASalida();                                        // ha llegado a la salida en inverso
@@ -223,6 +223,7 @@
     if (dentro && !tramo.fuera && tramo.sentido > 0 && prog >= tramo.fin - 60) enMeta = true;
     tramo.aMeta = aMeta;
     if (!dentro) marcarPrevios(p);
+    if (enMeta) marcarPosteriores(p);
     if (!dentro) pedirCarretera(p, tramo.haciaMeta ? aMeta : aSalida);
     pintar();
   }
@@ -272,19 +273,39 @@
   }
 
   /* ── pintado ── */
-  const distA = z => dentro && !tramo.fuera ? (z.along - prog) * tramo.sentido : metros(pos, [z.lat, z.lng]);
+  const distA = z => {
+    if (!dentro || tramo.fuera || (enMeta && esPosterior(z))) return metros(pos, [z.lat, z.lng]);
+    // si el track acaba en la llegada, a lo que hay después se le suma el tramo desde ella
+    if (tramo.sentido > 0 && esPosterior(z) && z.along <= tramo.fin + 1) return tramo.fin - prog + metros(tramo.meta, [z.lat, z.lng]);
+    return (z.along - prog) * tramo.sentido;
+  };
   const km = m => `${(Math.max(0, m) / 1000).toFixed(2).replace('.', ',')} km`;
+  // Un punto claramente apartado, tan cerca de la salida (o llegada) como de cualquier parte del track, es «de fuera»:
+  // en recorridos con curvas su punto más cercano del track puede caer a mitad del tramo
+  const juntoA = (z, extremo) => { const d = metros(extremo, [z.lat, z.lng]); return z.off > APARTADO_M && d <= 800 && d <= z.off * 1.15 + 20; };
+  const esExtremo = z => z.tipos.includes('SALIDA') || z.tipos.includes('LLEGADA');
   // Puntos anteriores a la salida, en el orden en que se llega a ellos
   function previosA(zonas) {
-    const lejos = z => metros(tramo.salida, [z.lat, z.lng]);
-    return zonas.filter(z => z.along <= tramo.ini && !z.tipos.includes('SALIDA') && !z.tipos.includes('LLEGADA'))
-      .sort((a, b) => a.along - b.along || lejos(b) - lejos(a));
+    const orden = z => z.along < tramo.ini - 1 ? z.along : tramo.ini - metros(tramo.salida, [z.lat, z.lng]);
+    return zonas.filter(z => !esExtremo(z) && (z.along <= tramo.ini || juntoA(z, tramo.salida))).sort((a, b) => orden(a) - orden(b));
   }
   // Un punto previo se da por pasado a menos de PASADO_M; los anteriores a él, también
   const PASADO_M = 60;
   function marcarPrevios(p) {
     const previos = previosA(tramo.zonas.filter(visible));
     previos.forEach((z, i) => { if (metros(p, [z.lat, z.lng]) < PASADO_M) previos.slice(0, i + 1).forEach(x => pasados.add(x.id)); });
+  }
+
+  // Puntos posteriores a la llegada (control stop…), en el orden en que se llega a ellos
+  const esPosterior = z => !esExtremo(z) && (z.along >= tramo.fin - 1 || juntoA(z, tramo.meta));   // -1: margen por redondeo
+  function posteriores(zonas) {
+    const orden = z => z.along > tramo.fin + 1 ? z.along : tramo.fin + metros(tramo.meta, [z.lat, z.lng]);
+    return zonas.filter(esPosterior).sort((a, b) => orden(a) - orden(b));
+  }
+  const pendientesMeta = () => posteriores(tramo.zonas.filter(visible)).filter(z => !pasados.has(z.id));
+  function marcarPosteriores(p) {
+    const lista = posteriores(tramo.zonas.filter(visible));
+    lista.forEach((z, i) => { if (metros(p, [z.lat, z.lng]) < PASADO_M) lista.slice(0, i + 1).forEach(x => pasados.add(x.id)); });
   }
 
   function pintar() {
@@ -316,10 +337,17 @@
     } else if (tramo.fuera) {
       cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p>${brujula()}</div>`;
       lista = [];
+    } else if (enMeta && pendientesMeta().length) {
+      const pend = pendientesMeta(), sig = pend[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
+      cab = '<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>Llegada superada</small><b>🏁</b></div></div>' +
+        `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div></div></div>` +
+        `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>`;
+      lista = pend.slice(1);
+      sinAviso = new Set(pend.map(z => z.id));
     } else {
       const inv = tramo.sentido < 0;
       const delante = zonas.filter(z => distA(z) >= -30);
-      if (inv) delante.reverse();
+      if (inv) delante.reverse(); else delante.sort((a, b) => distA(a) - distA(b));
       const sig = delante[0];
       const largoTramo = tramo.fin - tramo.ini, avance = Math.min(largoTramo, Math.max(0, prog - tramo.ini));
       const hecho = inv ? largoTramo - avance : avance;   // en inverso se cuenta desde la llegada
@@ -329,6 +357,7 @@
       if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b>${aviso(sig)}<div class="g-fila"><div class="g-num">${fmt(Math.max(0, distA(sig)))}</div>${distA(sig) > 30 ? brujula(rumboEntre(pos, [sig.lat, sig.lng]), true) : ''}</div></div></div>`;
       else cab += '<p>No quedan puntos por delante</p>';
       lista = delante.slice(1);
+      sinAviso = new Set(delante.filter(esPosterior).map(z => z.id));   // tras la llegada es normal estar fuera del recorrido
     }
     const filas = lista.map(z => {
       let d = '—';
