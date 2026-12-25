@@ -300,6 +300,7 @@
 
   async function pedirCarretera(p, recta) {
     if (DEMO || recta < EN_SALIDA_M) return;
+    if (carretera && carretera.campo && recta <= carretera.campo + SALIDO_RUTA_M) return;   // ya en el tramo de campo: no hay ruta que pedir
     const conLinea = carretera && carretera.pts;
     if (conLinea) {
       if (avanzar(carretera, p)) return;
@@ -309,8 +310,22 @@
     const de = tramo, haciaMeta = tramo.haciaMeta, d = haciaMeta ? tramo.meta : tramo.salida;
     try {
       const r = await api(`/ruta?de=${p[1].toFixed(5)},${p[0].toFixed(5)}&a=${d[1].toFixed(5)},${d[0].toFixed(5)}`);
-      if (tramo === de && de.haciaMeta === haciaMeta) { carretera = prepararRuta(r); pintar(); }
+      if (tramo === de && de.haciaMeta === haciaMeta) {
+        carretera = prepararRuta(r);
+        const pts = r.linea && descifrar(r.linea), hueco = pts && pts.length ? metros(pts[pts.length - 1], d) : 0;
+        if (hueco > CAMPO_M) carretera.campo = hueco;   // la carretera no llega hasta allí
+        pintar();
+      }
     } catch (_) { if (tramo === de && !(carretera && carretera.pts)) carretera = null; }   // sin cobertura se conserva la ruta
+  }
+
+  // Distancia a la salida (o llegada) y cómo se ha medido
+  const CAMPO_M = 200;
+  function aDestino(recta) {
+    if (!carretera) return { m: recta, como: 'en línea recta' };
+    if (!carretera.campo) return { m: carretera.metros, como: 'por carretera', min: Math.round(carretera.segundos / 60) };
+    if (recta <= carretera.campo + SALIDO_RUTA_M) return { m: recta, como: 'en línea recta · campo a través' };
+    return { m: carretera.metros + carretera.campo, como: `${fmt(carretera.metros)} por carretera + ${fmt(carretera.campo)} campo a través` };
   }
 
   /* ── pintado ── */
@@ -357,9 +372,9 @@
     else if (!dentro) {
       const meta = tramo.haciaMeta, nombre = meta ? 'llegada' : 'salida';
       const recta = meta ? tramo.aMeta : tramo.aSalida, enExtremo = recta < EN_SALIDA_M;
-      const d = carretera ? carretera.metros : recta;
+      const dest = aDestino(recta), d = dest.m;
       cab = `<p>${enExtremo ? 'Estás en la ' + nombre : 'A la ' + nombre}</p><div class="g-num">${enExtremo ? '0 m' : fmt(d)}</div>` +
-        (enExtremo ? '' : `<p>${carretera ? `por carretera · ${Math.round(carretera.segundos / 60)} min` : 'en línea recta'}</p>`) +
+        (enExtremo ? '' : `<p>${dest.como}${dest.min != null ? ` · ${dest.min} min` : ''}</p>`) +
         (enExtremo ? '' : brujula(rumboEntre(pos, meta ? tramo.meta : tramo.salida))) +
         (carretera && !enExtremo ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
       lista = !enExtremo ? [] : meta ? [...zonas].reverse() : zonas;
@@ -369,8 +384,8 @@
       const previos = meta || enExtremo ? [] : previosA(zonas).filter(z => !pasados.has(z.id));
       if (previos.length) {
         const sig = previos[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
-        cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida · ${carretera ? 'por carretera' : 'en línea recta'}</small><b>${fmt(d)}</b></div></div>` +
-          `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div></div></div>` +
+        cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida · ${dest.como}</small><b>${fmt(d)}</b></div></div>` +
+          `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div><small>en línea recta</small></div></div>` +
           `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>` +
           (carretera ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta a la salida</button>' : '');
         lista = [...previos.slice(1), ...zonas.filter(z => z.tipos.includes('SALIDA'))];
@@ -405,13 +420,16 @@
       if (pos && dentro) d = fmt(Math.max(0, distA(z)));
       else if (pos && !tramo.haciaMeta && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini && !sinAviso.has(z.id)) d = fmt(z.along - tramo.ini);
       else if (pos && tramo.haciaMeta && tramo.aMeta < EN_SALIDA_M && z.along <= tramo.fin) d = fmt(tramo.fin - z.along);
-      else if (pos && carretera && !tramo.haciaMeta && z.tipos.includes('SALIDA')) d = fmt(carretera.metros);   // la misma cifra que arriba
+      else if (pos && carretera && !tramo.haciaMeta && z.tipos.includes('SALIDA')) d = fmt(aDestino(tramo.aSalida).m);   // la misma cifra que arriba
       else if (pos) d = fmt(distA(z));
       return `<li>${icono(z)}<span>${esc(z.nombre)}${sinAviso.has(z.id) ? '' : aviso(z)}</span><b>${d}</b></li>`;
     }).join('');
+    // Camino de la salida: se avisa de cómo están medidas las cifras de la lista
+    const nota = pos && !dentro && filas && tramo.aSalida >= EN_SALIDA_M && !tramo.haciaMeta
+      ? `<li style="border:0;font-size:12px;opacity:.65;justify-content:flex-end">En línea recta${carretera ? ' (la salida, como arriba)' : ''}</li>` : '';
     $('gTitulo').textContent = tramo.nombre;
     $('gCab').innerHTML = cab;
-    $('gLista').innerHTML = filas;
+    $('gLista').innerHTML = nota + filas;
     avisar(zonas);
   }
 
