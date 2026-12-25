@@ -9,7 +9,7 @@
     'ZONA DE PRENSA': 'ZONADEPRENSA', 'BÁSCULA': 'BEESCULA', 'CONTROL ACCESO': 'CONTROL_ACCESO', 'ZONA DE PÚBLICO': 'ZONADEPÚBLICO' };
 
   const G = window.GUIADO = { activo: false };
-  let tramo = null, watch = null, pos = null, prog = null, dentro = false, enMeta = false, avisados = new Set();
+  let tramo = null, watch = null, pos = null, prog = null, dentro = false, enMeta = false, avisados = new Set(), pasados = new Set();
   let carretera = null, carreteraT = 0, carreteraP = null, eligiendo = 0;
   let ocultos = new Set(lee('rallyges_beta_ocultos', []));
   let despertar = lee('rallyges_beta_despertar', false);
@@ -129,7 +129,7 @@
     try {
       const d = await api(`/tramo?id=${encodeURIComponent(id)}`);
       if (n !== eligiendo) return;
-      tramo = preparar(d); marcha = marchaRef = null; prog = null; dentro = false; enMeta = false; carretera = null; carreteraP = null; avisados = new Set();
+      tramo = preparar(d); pasados = new Set(); marcha = marchaRef = null; prog = null; dentro = false; enMeta = false; carretera = null; carreteraP = null; avisados = new Set();
       G.activo = true;
       cerrarHoja(); hideSaver(); clearTimeout(saverIdle);
       $('btnGuiado').classList.add('hidden');
@@ -222,6 +222,7 @@
     }
     if (dentro && !tramo.fuera && tramo.sentido > 0 && prog >= tramo.fin - 60) enMeta = true;
     tramo.aMeta = aMeta;
+    if (!dentro) marcarPrevios(p);
     if (!dentro) pedirCarretera(p, tramo.haciaMeta ? aMeta : aSalida);
     pintar();
   }
@@ -273,10 +274,23 @@
   /* ── pintado ── */
   const distA = z => dentro && !tramo.fuera ? (z.along - prog) * tramo.sentido : metros(pos, [z.lat, z.lng]);
   const km = m => `${(Math.max(0, m) / 1000).toFixed(2).replace('.', ',')} km`;
+  // Puntos anteriores a la salida, en el orden en que se llega a ellos
+  function previosA(zonas) {
+    const lejos = z => metros(tramo.salida, [z.lat, z.lng]);
+    return zonas.filter(z => z.along <= tramo.ini && !z.tipos.includes('SALIDA') && !z.tipos.includes('LLEGADA'))
+      .sort((a, b) => a.along - b.along || lejos(b) - lejos(a));
+  }
+  // Un punto previo se da por pasado a menos de PASADO_M; los anteriores a él, también
+  const PASADO_M = 60;
+  function marcarPrevios(p) {
+    const previos = previosA(tramo.zonas.filter(visible));
+    previos.forEach((z, i) => { if (metros(p, [z.lat, z.lng]) < PASADO_M) previos.slice(0, i + 1).forEach(x => pasados.add(x.id)); });
+  }
+
   function pintar() {
     if (!tramo) return;
     const zonas = tramo.zonas.filter(visible);
-    let cab = '', lista = zonas;
+    let cab = '', lista = zonas, sinAviso = new Set();
     if (!pos) cab = '<div class="g-num">…</div><p>Buscando GPS</p>';
     else if (!dentro) {
       const meta = tramo.haciaMeta, nombre = meta ? 'llegada' : 'salida';
@@ -287,6 +301,17 @@
         (enExtremo ? '' : brujula(rumboEntre(pos, meta ? tramo.meta : tramo.salida))) +
         (carretera && !enExtremo ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
       lista = !enExtremo ? [] : meta ? [...zonas].reverse() : zonas;
+      const idsPrevios = new Set(meta ? [] : previosA(zonas).map(z => z.id));
+      if (!meta) { lista = lista.filter(z => !pasados.has(z.id)); sinAviso = idsPrevios; }
+      // Camino de la salida: primero los puntos que hay antes de ella (control de acceso, preparrilla…)
+      const previos = meta || enExtremo ? [] : previosA(zonas).filter(z => !pasados.has(z.id));
+      if (previos.length) {
+        const sig = previos[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
+        cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida</small><b>${fmt(d)}</b></div></div>` +
+          `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div></div></div>` +
+          (carretera ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta a la salida</button>' : '');
+        lista = [...previos.slice(1), ...zonas.filter(z => z.tipos.includes('SALIDA'))];
+      }
     } else if (tramo.fuera) {
       cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p>${brujula()}</div>`;
       lista = [];
@@ -307,10 +332,10 @@
     const filas = lista.map(z => {
       let d = '—';
       if (pos && dentro) d = fmt(Math.max(0, distA(z)));
-      else if (pos && !tramo.haciaMeta && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini) d = fmt(z.along - tramo.ini);
+      else if (pos && !tramo.haciaMeta && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini && !sinAviso.has(z.id)) d = fmt(z.along - tramo.ini);
       else if (pos && tramo.haciaMeta && tramo.aMeta < EN_SALIDA_M && z.along <= tramo.fin) d = fmt(tramo.fin - z.along);
       else if (pos) d = fmt(distA(z));
-      return `<li>${icono(z)}<span>${esc(z.nombre)}${aviso(z)}</span><b>${d}</b></li>`;
+      return `<li>${icono(z)}<span>${esc(z.nombre)}${sinAviso.has(z.id) ? '' : aviso(z)}</span><b>${d}</b></li>`;
     }).join('');
     $('gTitulo').textContent = tramo.nombre;
     $('gCab').innerHTML = cab;
