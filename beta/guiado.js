@@ -328,7 +328,7 @@
       const previos = meta || enExtremo ? [] : previosA(zonas).filter(z => !pasados.has(z.id));
       if (previos.length) {
         const sig = previos[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
-        cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida</small><b>${fmt(d)}</b></div></div>` +
+        cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida · ${carretera ? 'por carretera' : 'en línea recta'}</small><b>${fmt(d)}</b></div></div>` +
           `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div></div></div>` +
           `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>` +
           (carretera ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta a la salida</button>' : '');
@@ -364,6 +364,7 @@
       if (pos && dentro) d = fmt(Math.max(0, distA(z)));
       else if (pos && !tramo.haciaMeta && tramo.aSalida < EN_SALIDA_M && z.along >= tramo.ini && !sinAviso.has(z.id)) d = fmt(z.along - tramo.ini);
       else if (pos && tramo.haciaMeta && tramo.aMeta < EN_SALIDA_M && z.along <= tramo.fin) d = fmt(tramo.fin - z.along);
+      else if (pos && carretera && !tramo.haciaMeta && z.tipos.includes('SALIDA')) d = fmt(carretera.metros);   // la misma cifra que arriba
       else if (pos) d = fmt(distA(z));
       return `<li>${icono(z)}<span>${esc(z.nombre)}${sinAviso.has(z.id) ? '' : aviso(z)}</span><b>${d}</b></li>`;
     }).join('');
