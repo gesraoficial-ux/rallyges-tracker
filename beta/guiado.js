@@ -209,7 +209,7 @@
     } else if (enMeta) {
       // tras la meta: si vuelve por el recorrido sigue el tramo; si se aleja, se cierra
       if (pr.off <= 40 && pr.along < tramo.fin - 100) { enMeta = false; prog = pr.along; }
-      else if (aMeta > CERRAR_TRAS_META_M && !pendientesMeta().length) return G.quitar(`Tramo ${tramo.nombre} terminado`);
+      else if (aMeta > CERRAR_TRAS_META_M && !pendientesMeta().length) { G.quitar(`Tramo ${tramo.nombre} terminado`); return void G.abrir(); }   // ofrece el siguiente tramo
       else if (pr.off <= FUERA_M) prog = pr.along;
     } else if (tramo.sentido < 0 && pr.along <= tramo.ini + 60 && (aSalida < EN_SALIDA_M || pr.off <= FUERA_M)) {
       volverASalida();                                        // ha llegado a la salida en inverso
