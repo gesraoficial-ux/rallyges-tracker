@@ -5,8 +5,8 @@
   const URL_GUIADO = 'https://rallyges-guiado.avacac.workers.dev';
   const EN_SALIDA_M = 80, FUERA_M = 100, VUELTA_M = 70, GIRO_M = 50, CERRAR_TRAS_META_M = 200, DESPERTAR_M = 200;
   const DEMO = new URLSearchParams(location.search).has('demo') && window.GUIADO_DEMO;
-  const ICONOS = { 'SALIDA': 'SALIDA', 'LLEGADA': 'LLEGADA', 'RADIO INTERMEDIO': 'RADIOINTERMEDIO', 'SEGURIDAD': 'SEGURIDAD',
-    'ZONA DE PRENSA': 'ZONADEPRENSA', 'BÁSCULA': 'BEESCULA', 'CONTROL ACCESO': 'CONTROL_ACCESO', 'ZONA DE PÚBLICO': 'ZONADEPÚBLICO' };
+  // Icono por tipo de zona (copia de la tabla ICONOS POR TIPO DE ZONA de Airtable)
+  const ICONOS = {"TRACKING PARTICIPANTES": "tracking_participantes", "HELICÓPTERO": "helicoptero", "FINAL VELOCIDAD LIMITADA": "final_velocidad_limitada", "SUBJEFE DE TRAMO O SECTOR": "subjefe_de_tramo_o_sector", "PARKING VIP/PRENSA": "parking_vip_prensa", "PARQUE CERRADO": "parque_cerrado", "JEFES DE TRAMO O SECTOR": "jefes_de_tramo_o_sector", "RADIO LLEGADA": "radio_llegada", "CUBO BASURA": "cubo_basura", "PASO CARRETERA": "paso_carretera", "ADJUNTO DE SEGURIDAD": "adjunto_de_seguridad", "COMISARIO O PC": "comisario_o_pc", "COMISARIOS DE RUTA": "comisarios_de_ruta", "REAGRUPAMIENTO": "reagrupamiento", "OTROS OFICIALES": "otros_oficiales", "REFUELLING": "refuelling", "DESACELERACIÓN": "desaceleracion", "PARKING OFICIALES": "parking_oficiales", "ZONA DE PRENSA": "zona_de_prensa", "STREAMING RFEDA": "streaming_rfeda", "SIN SALIDA": "sin_salida", "JEFES DE PARQUES": "jefes_de_parques", "RADIO INTERMEDIO": "radio_intermedio", "ENTREGA DE DOCUMENTACIÓN": "entrega_de_documentacion", "ZONA PROHIBIDO PÚBLICO": "zona_prohibido_publico", "ENTREGA DE TROFEOS": "entrega_de_trofeos", "ZONA DE TELEVISIÓN": "zona_de_television", "ZONA VERIFICACIONES TÉCNICAS": "zona_verificaciones_tecnicas", "PANTALLA TIEMPOS": "pantalla_tiempos", "BOMBEROS": "bomberos", "FAN ZONE": "fan_zone", "BÁSCULA": "bascula", "RADIO SALIDA": "radio_salida", "GRÚA": "grua", "GIRO VEHÍCULOS": "giro_vehiculos", "SEGURIDAD": "seguridad", "MONTAJE DE TRAMOS": "montaje_de_tramos", "ZONA VIP": "zona_vip", "INICIO VELOCIDAD LIMITADA": "inicio_velocidad_limitada", "WC": "wc", "ORGANIZACIÓN": "organizacion", "DIRECTORES DE CARRERA": "directores_de_carrera", "LOGÍSTICA": "logistica", "ZONA DE PÚBLICO": "zona_de_publico", "CARAVANA DE SEGURIDAD": "caravana_de_seguridad", "CONTROL STOP": "control_stop", "CRONOMETRADORES": "cronometradores", "CORTE CARRETERA": "corte_carretera", "INICIO TRANSFER": "inicio_transfer", "PUNTO INTERMEDIO": "punto_intermedio", "LLEGADA": "llegada", "RELACIONES CON EQUIPOS": "relaciones_con_equipos", "CONTROL HORARIO": "control_horario", "SECRETARÍA": "secretaria", "ZONA VERIFICACIONES ADMINISTRATIVAS": "zona_verificaciones_administrativas", "AVITUALLAMIENTO": "avituallamiento", "FINAL TRANSFER": "final_transfer", "PUNTO SANITARIO": "punto_sanitario", "TRACKING STAFF": "tracking_staff", "EQUIPO MÉDICO": "equipo_medico", "COMISARIOS DEPORTIVOS": "comisarios_deportivos", "TT RESCATE": "tt_rescate", "RUTA EVACUACIÓN": "ruta_evacuacion", "MEDIOAMBIENTE": "medioambiente", "COMISARIOS TÉCNICOS": "comisarios_tecnicos", "SALIDA": "salida", "PARKING PÚBLICO": "parking_publico", "BOX RECICLAGE": "box_reciclage", "ZONA TÉCNICA": "zona_tecnica", "PARQUE DE TRABAJO": "parque_de_trabajo", "CONTROL ACCESO": "control_acceso"};
 
   const G = window.GUIADO = { activo: false };
   let tramo = null, watch = null, pos = null, prog = null, dentro = false, enMeta = false, avisados = new Set(), pasados = new Set();
@@ -83,7 +83,7 @@
   const visible = z => tiposDe(z).some(t => !ocultos.has(t));
   function icono(z) {
     const t = z.tipos.find(x => ICONOS[x]);
-    const src = t ? `iconos/${encodeURIComponent(ICONOS[t])}.png` : z.icono;
+    const src = t ? `iconos/tipo/${ICONOS[t]}.png` : z.icono;
     return src ? `<img src="${esc(src)}" alt="" onerror="this.replaceWith('📍')">` : '<i>📍</i>';
   }
 
