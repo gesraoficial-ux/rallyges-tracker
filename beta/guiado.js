@@ -242,7 +242,11 @@
 
   /* ── pitido al salirse del recorrido ── */
   let audio = null;
+  // 'ambient' = los sonidos de la app se mezclan con la música del móvil/coche en vez de cortarla (iPhone)
+  const mezclarAudio = () => { try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (_) {} };
+  mezclarAudio();
   function prepararAudio() {                                  // solo se puede desde un toque del usuario
+    mezclarAudio();
     try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume(); } catch (_) {}
   }
   function alarma() {
