@@ -81,9 +81,9 @@
   const fmt = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
   const tiposDe = z => z.tipos.length ? z.tipos : ['SIN TIPO'];
   const visible = z => tiposDe(z).some(t => !ocultos.has(t));
+  const iconoSrc = z => { const t = z.tipos.find(x => ICONOS[x]); return t ? `iconos/tipo/${ICONOS[t]}.png` : z.icono; };
   function icono(z) {
-    const t = z.tipos.find(x => ICONOS[x]);
-    const src = t ? `iconos/tipo/${ICONOS[t]}.png` : z.icono;
+    const src = iconoSrc(z);
     return src ? `<img src="${esc(src)}" alt="" onerror="this.replaceWith('📍')">` : '<i>📍</i>';
   }
 
@@ -331,6 +331,18 @@
     if (recta <= carretera.campo + SALIDO_RUTA_M) return { m: recta, como: 'en línea recta · campo a través' };
     return { m: carretera.metros + carretera.campo, como: `${fmt(carretera.metros)} por carretera + ${fmt(carretera.campo)} campo a través` };
   }
+
+  // Lo que necesita el mapa del tramo (mapa.js)
+  G.datos = () => tramo && {
+    tramo, pos, zonas: tramo.zonas.filter(visible), icono: iconoSrc,
+    marcha: marcha !== null && Date.now() - marchaT < 15000 ? marcha : null,
+    distancia: z => {
+      if (!pos) return null;
+      if (dentro && !tramo.fuera && distA(z) > 0) return { txt: fmt(distA(z)), como: 'Por el recorrido' };
+      return { txt: fmt(metros(pos, [z.lat, z.lng])), como: 'En línea recta' };
+    }
+  };
+  G.config = () => api('/config');
 
   /* ── pintado ── */
   const distA = z => {
