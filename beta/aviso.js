@@ -9,7 +9,11 @@
 
   const estilo = document.createElement('style');
   estilo.textContent = `
-    #avFranja{position:fixed;left:8px;right:8px;top:calc(6px + env(safe-area-inset-top));z-index:45;display:none;background:var(--sos,#d62839);color:#fff;border:2px solid #fff;border-radius:12px;padding:12px;font:800 18px 'Barlow Condensed',sans-serif;text-transform:uppercase}
+    #avFranjas{position:fixed;left:8px;right:8px;top:calc(6px + env(safe-area-inset-top));z-index:45;display:flex;flex-direction:column;gap:6px;max-height:40dvh;overflow-y:auto}
+    #avFranjas button{flex:none;background:var(--sos,#d62839);color:#fff;border:2px solid #fff;border-radius:12px;padding:9px 12px;font:800 18px 'Barlow Condensed',sans-serif;text-transform:uppercase}
+    #avLista small{display:block;font:600 14px 'Barlow',sans-serif;text-transform:none}
+    #avFranjas small{display:block;font:600 13px 'Barlow',sans-serif;text-transform:none}
+    #avLista{display:flex;flex-direction:column;gap:10px;max-height:45dvh;overflow-y:auto}
     #avAlerta{position:fixed;inset:0;z-index:120;background:#000c;display:none;align-items:center;justify-content:center;padding:14px}
     #avAlerta>div{width:100%;max-width:380px;background:var(--sos,#d62839);color:#fff;border:3px solid #fff;border-radius:18px;padding:22px 16px;text-align:center;display:flex;flex-direction:column;gap:14px}
     #avAlerta h2{font:800 34px 'Barlow Condensed',sans-serif;text-transform:uppercase}
@@ -33,8 +37,8 @@
     .av-x{background:var(--sos,#d62839);color:#fff;border:3px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}`;
   document.head.appendChild(estilo);
   document.body.insertAdjacentHTML('beforeend', `
-    <button id="avFranja" data-a="ver"></button>
-    <div id="avAlerta"><div><h2 id="avTit"></h2><b id="avLugar"></b><span>${TEXTO}</span><button data-a="ir">Ir al incidente</button><button data-a="cerrar">Cerrar</button></div></div>
+    <div id="avFranjas"></div>
+    <div id="avAlerta"><div><h2 id="avTit"></h2><b id="avLugar"></b><span>${TEXTO}</span><div id="avLista"></div><button data-a="cerrar">Cerrar</button></div></div>
     <div id="avPantalla">
       <div class="av-cab"><button data-a="volver">← Volver</button><b id="avSitio"></b></div>
       <div id="avTipo"></div>
@@ -79,44 +83,61 @@
 
   /* ── consulta de avisos ── */
   async function consultar() {
-    if (!zonaControlId || $('tracker').classList.contains('hidden')) return;
+    if ($('tracker').classList.contains('hidden')) {            // ha salido: se limpia todo
+      if (abierto) cerrar();
+      avisos = []; vistos.clear(); $('avAlerta').style.display = 'none'; franja();
+      return;
+    }
+    if (!zonaControlId) return;
     try {
       const res = await fetch(`${URL_GUIADO}/avisos?yo=${zonaControlId}`);
       if (!res.ok) return;                                   // sin respuesta buena se mantiene lo que había
       recibir((await res.json()).avisos || []);
     } catch (_) {}
   }
+  const distancia = a => pos ? `a ${fmt(metros(pos, punto(a)))} en línea recta` : '';
+  const nombre = a => `⚠️ ${a.tipo}${a.lugar ? ' · ' + a.lugar : ''}`;
   function recibir(lista) {
     avisos = lista;
-    const nuevo = lista.find(a => !vistos.has(a.id));
-    if (nuevo) {
-      vistos.add(nuevo.id);
-      $('avAlerta').dataset.id = nuevo.id;
-      $('avTit').textContent = `⚠️ ${nuevo.tipo}`;
-      $('avLugar').textContent = nuevo.lugar;
-      $('avAlerta').style.display = 'flex';
-      sonar();
-    }
-    const sigue = id => lista.some(a => a.id === id);
-    if ($('avAlerta').style.display === 'flex' && !sigue($('avAlerta').dataset.id)) $('avAlerta').style.display = 'none';
+    const nuevos = lista.filter(a => !vistos.has(a.id));
     lista.forEach(a => vistos.add(a.id));
-    [...vistos].forEach(id => { if (!sigue(id)) vistos.delete(id); });   // si se vuelve a marcar, avisa otra vez
+    [...vistos].forEach(id => { if (!lista.some(a => a.id === id)) vistos.delete(id); });   // si se vuelve a marcar, avisa otra vez
+    if (nuevos.length) { $('avAlerta').style.display = 'flex'; sonar(); }
+    if (!lista.length) $('avAlerta').style.display = 'none';
     if (abierto) {
       const a = lista.find(x => x.id === abierto.id);
       if (!a) { cerrar(); alert('Dirección de Carrera ha retirado el aviso.'); }
       else if (metros(punto(a), punto(abierto)) > 20) { abierto = a; ruta = null; encuadrado = false; pintar(); }
     }
-    franja();
+    alerta(); franja();
+    if (lista.length) navigator.geolocation.getCurrentPosition(p => {   // para mostrar la distancia de cada uno
+      pos = [p.coords.latitude, p.coords.longitude];
+      alerta(); franja();
+    }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 15000 });
   }
+  function boton(a, texto, detalle) {
+    const b = document.createElement('button'); b.dataset.a = 'ir'; b.dataset.id = a.id; b.textContent = texto;
+    if (detalle) { const d = document.createElement('small'); d.textContent = detalle; b.appendChild(d); }
+    return b;
+  }
+  function alerta() {
+    if ($('avAlerta').style.display !== 'flex' || !avisos.length) return;
+    const uno = avisos.length === 1;
+    $('avTit').textContent = uno ? `⚠️ ${avisos[0].tipo}` : `⚠️ ${avisos.length} avisos`;
+    $('avLugar').textContent = uno ? [avisos[0].lugar, distancia(avisos[0])].filter(Boolean).join(' — ') : '';
+    $('avLista').replaceChildren(...avisos.map(a => uno ? boton(a, 'Ir al incidente') : boton(a, nombre(a), distancia(a))));
+  }
+  // Una franja por cada aviso activo; se deja hueco arriba para no tapar la pantalla
   function franja() {
-    const a = avisos[0];
-    $('avFranja').style.display = a && !abierto ? 'block' : 'none';
-    if (a) $('avFranja').textContent = `⚠️ ${a.tipo}${a.lugar ? ' · ' + a.lugar : ''} — ver`;
+    const caja = $('avFranjas');
+    caja.replaceChildren(...(abierto ? [] : avisos.map(a => boton(a, nombre(a), [distancia(a), 'ver'].filter(Boolean).join(' · ')))));
+    const alto = caja.offsetHeight;
+    for (const id of ['tracker', 'mapaTramo']) if ($(id)) $(id).style.paddingTop = alto ? `${alto + 14}px` : '';
   }
 
   /* ── pantalla del incidente ── */
   function abrir(id) {
-    const a = avisos.find(x => x.id === id) || avisos[0];
+    const a = avisos.find(x => x.id === id);
     if (!a) return;
     abierto = a; ruta = null; encuadrado = false; pidiendo = 0;
     $('avAlerta').style.display = 'none';
@@ -212,12 +233,11 @@
 
   /* ── botones ── */
   document.addEventListener('click', e => {
-    const b = e.target.closest('#avFranja [data-a], #avFranja, #avAlerta [data-a], #avPantalla [data-a]');
+    const b = e.target.closest('#avFranjas [data-a], #avAlerta [data-a], #avPantalla [data-a]');
     if (!b) return;
     const a = b.dataset.a;
-    if (a === 'ir') abrir($('avAlerta').dataset.id);
+    if (a === 'ir') abrir(b.dataset.id);
     else if (a === 'cerrar') $('avAlerta').style.display = 'none';
-    else if (a === 'ver') abrir();
     else if (a === 'volver') cerrar();
     else if (a === 'fondo') { fondo = fondo === 'calle' ? 'satelite' : 'calle'; if (mapa) ponerFondo(); }
     else if (a === 'sos') reportarIncidente('SOS');
