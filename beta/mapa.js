@@ -21,6 +21,11 @@
     .m-ficha.show{display:flex}.m-ficha img{width:44px;height:44px;object-fit:contain}.m-ficha div{flex:1;min-width:0}
     .m-ficha small{display:block;color:#aab4cf;font-size:12px}.m-ficha b{color:#ffee00;font-size:18px}.m-ficha strong{font-size:26px;white-space:nowrap}
     .m-aviso{position:absolute;left:10px;right:10px;top:58px;z-index:1000;background:#1a2340;color:#fff;border-radius:10px;padding:10px;font-size:13px;display:none}
+    .m-emer{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:8px 10px 0}
+    #mapaTramo .m-emer button{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:24px;letter-spacing:1px;border:0;border-radius:14px;padding:14px 8px}
+    #mapaTramo .m-emer [data-m=sos]{background:var(--sos,#d62839)}
+    #mapaTramo .m-emer [data-m=averia]{background:var(--warn,#ffc83d);color:#231a00}
+    #mapaTramo .m-emer [data-m=mensaje]{grid-column:1/-1;font-size:19px;padding:10px;background:#1a2340;border:2px solid var(--orange,#f2873a);color:var(--orange,#f2873a)}
     .m-pie{padding:9px 12px calc(9px + env(safe-area-inset-bottom));text-align:center;font-size:14px;color:var(--ok,#5fd98a)}
     .m-punto{background:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px #0008;font-size:18px}
     .m-punto img{width:30px;height:30px;object-fit:contain}
@@ -36,6 +41,7 @@
       <div class="m-aviso" id="mAviso"></div>
       <div class="m-bot"><button data-m="seguir">📍<br>Seguirme</button><button data-m="todo">⛶<br>Todo</button></div>
       <div class="m-ficha" id="mFicha"></div></div>
+    <div class="m-emer"><button data-m="sos">🆘 SOS</button><button data-m="averia">⚠️ AVERÍA</button><button data-m="mensaje">✉️ Mensaje a Dirección</button></div>
     <div class="m-pie" id="mPie"></div>`;
   document.body.appendChild(caja);
 
@@ -142,6 +148,9 @@
     if (b.id === 'gMapaBtn') return void abrir();
     const a = b.dataset.m;
     if (a === 'volver') cerrar();
+    else if (a === 'sos') window.reportarIncidente('SOS');          // las mismas funciones (y confirmación) que la pantalla principal
+    else if (a === 'averia') window.reportarIncidente('AVERIA');
+    else if (a === 'mensaje') window.abrirMensaje();
     else if (a === 'calle' || a === 'satelite') ponerFondo(a);
     else if (a === 'seguir') { ponerSeguir(!seguir); const d = window.GUIADO.datos(); if (seguir && d?.pos) mapa.setView(d.pos, Math.max(mapa.getZoom(), 16)); }
     else if (a === 'todo') { ponerSeguir(false); const d = window.GUIADO.datos(); if (d) verTodo(d); }
