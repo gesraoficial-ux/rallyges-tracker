@@ -153,16 +153,16 @@
   function escuchar() {
     if (watch !== null) return;
     if (DEMO) return simular();
-    // Lecturas sueltas cada 3 s. NO usar watchPosition: en las pruebas dejaba el envío en «Timeout GPS»
+    // Lecturas sueltas cada 2 s. NO usar watchPosition: en las pruebas dejaba el envío en «Timeout GPS»
     let leyendo = false;
     const leer = () => {
       if (leyendo || document.visibilityState !== 'visible') return;
       leyendo = true;
       navigator.geolocation.getCurrentPosition(
         p => { leyendo = false; seguro(() => nueva([p.coords.latitude, p.coords.longitude])); },
-        () => { leyendo = false; }, { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 });
+        () => { leyendo = false; }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 });
     };
-    watch = setInterval(leer, 3000); leer();
+    watch = setInterval(leer, 2000); leer();
   }
   function seguro(fn) { try { fn(); } catch (e) { console.error('guiado', e); } }
 

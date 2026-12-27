@@ -327,10 +327,15 @@
   const FIELD_TIPO     = 'Tipo';
 
   const WORKER_URL  = 'https://ancient-glitter-810b.avacac.workers.dev';
-  const intervalSec = 30;
+  const intervalSec = 30;      // segundos entre envíos en movimiento (y cada cuánto se mira si se mueve)
+  const PARADO_SEG  = 240;     // parado, solo se envía cada 4 minutos
+  const MOVIDO_M    = 50;      // desplazamiento desde el último envío para considerar que se mueve
 
   let username, eventoId, telefono, eventoNombre = '';
   let zonaControlId = null;
+  let zonaClave = '';          // usuario+evento al que pertenece zonaControlId
+  let ultimoEnvio = null;      // { lat, lng, t } del último envío correcto
+  let parado = false;
   const DEMO = new URLSearchParams(window.location.search).has('demo');
   let countdownTick;
   let remaining = 0;
@@ -382,12 +387,13 @@
     setStatus('sending', 'Buscando GPS…');
     requestWakeLock();
     resetSaverIdle();
-    sendAndSchedule();
+    ultimoEnvio = null; parado = false;
+    sendAndSchedule(true);
   }
 
-  async function sendAndSchedule() {
+  async function sendAndSchedule(forzar) {
     if (paused) return;
-    await sendPosition();
+    await sendPosition(forzar);
     startCountdown();
   }
 
@@ -408,9 +414,19 @@
     document.getElementById('countdown').textContent = sec;
   }
 
-  async function sendPosition() {
-    setStatus('sending', 'Enviando…');
-    logEvent('info', 'Solicitando posición GPS…');
+  function metrosEntre(a, b, c, d) {
+    const k = Math.PI / 180, x = (d - b) * k * Math.cos((a + c) * k / 2), y = (c - a) * k;
+    return Math.hypot(x, y) * 6371000;
+  }
+
+  // Parado = no se ha movido desde el último envío y aún no tocan los 4 minutos
+  function sigueParado(lat, lng, acc) {
+    if (!ultimoEnvio) return false;
+    if (Date.now() - ultimoEnvio.t >= (PARADO_SEG - 5) * 1000) return false;
+    return metrosEntre(ultimoEnvio.lat, ultimoEnvio.lng, lat, lng) < Math.max(MOVIDO_M, acc || 0);
+  }
+
+  async function sendPosition(forzar) {
     try {
       const pos = await getGPS();
       const { latitude: lat, longitude: lng, accuracy: acc } = pos.coords;
@@ -418,8 +434,20 @@
       document.getElementById('dispLng').textContent = lng.toFixed(6);
       document.getElementById('dispAcc').textContent = `±${Math.round(acc)} m`;
 
+      if (!forzar && sigueParado(lat, lng, acc)) {
+        if (!parado) logEvent('info', 'Parado: se envía cada 4 minutos');
+        parado = true;
+        setStatus('ok', 'Parado · envío cada 4 min');
+        return;
+      }
+      if (parado && ultimoEnvio && metrosEntre(ultimoEnvio.lat, ultimoEnvio.lng, lat, lng) >= Math.max(MOVIDO_M, acc || 0)) {
+        parado = false; logEvent('info', 'En movimiento: se envía cada 30 segundos');
+      }
+      setStatus('sending', 'Enviando…');
+
       await pushToAirtable(`${lat},${lng}`, new Date().toISOString());
 
+      ultimoEnvio = { lat, lng, t: Date.now() };
       sendCount++;
       document.getElementById('dispCount').textContent = sendCount;
       const t = new Date().toLocaleTimeString('es-ES');
@@ -427,6 +455,7 @@
       setStatus('ok', 'Enviando bien');
       logEvent('ok', `✓ Enviado a las ${t}`);
     } catch (err) {
+      ultimoEnvio = null;        // que lo reintente en el siguiente ciclo
       setStatus('error', 'Sin envío');
       logEvent('err', `✗ ${err.message}`);
       document.getElementById('dispAcc').textContent = err.message;
@@ -449,26 +478,30 @@
       [FIELD_USUARIO]: username, [FIELD_COORDS]: coordStr, [FIELD_TS]: isoTime,
       [FIELD_EVENTO]: eventoId, [FIELD_TELEFONO]: telefono, [FIELD_TIPO]: 'STAFF'
     };
-    const searchRes = await fetch(`${WORKER_URL}/buscar?usuario=${encodeURIComponent(username)}&evento=${encodeURIComponent(eventoId)}`);
-    if (!searchRes.ok) {
-      const d = await searchRes.json().catch(() => ({}));
-      throw new Error(d?.error?.message || `HTTP ${searchRes.status}`);
+    // El registro propio se recuerda: solo se busca la primera vez (o si deja de existir)
+    const clave = `rallyges_zona_${eventoId}_${username}`;
+    if (clave !== zonaClave) { zonaClave = clave; zonaControlId = localStorage.getItem(clave); }
+    const enviar = (ruta, method) => fetch(`${WORKER_URL}${ruta}`, { method, headers: {'Content-Type':'application/json'}, body: JSON.stringify({ fields }) });
+    const fallo = async (res) => {
+      const d = await res.json().catch(() => ({}));
+      return new Error(d?.error?.message || `HTTP ${res.status}`);
+    };
+
+    if (zonaControlId) {
+      const res = await enviar(`/actualizar/${zonaControlId}`, 'PATCH');
+      if (res.ok) return;
+      if (![403, 404, 422].includes(res.status)) throw await fallo(res);
+      zonaControlId = null; localStorage.removeItem(clave);   // el registro ya no está: se busca de nuevo
     }
+
+    const searchRes = await fetch(`${WORKER_URL}/buscar?usuario=${encodeURIComponent(username)}&evento=${encodeURIComponent(eventoId)}`);
+    if (!searchRes.ok) throw await fallo(searchRes);
     const existing = (await searchRes.json()).records?.[0];
 
-    let res;
-    if (existing) {
-      zonaControlId = existing.id;
-      res = await fetch(`${WORKER_URL}/actualizar/${existing.id}`, { method: 'PATCH', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ fields }) });
-    } else {
-      res = await fetch(`${WORKER_URL}/crear`, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ fields }) });
-      const created = await res.clone().json().catch(() => ({}));
-      if (created.id) zonaControlId = created.id;
-    }
-    if (!res.ok) {
-      const d = await res.json().catch(() => ({}));
-      throw new Error(d?.error?.message || `HTTP ${res.status}`);
-    }
+    const res = existing ? await enviar(`/actualizar/${existing.id}`, 'PATCH') : await enviar('/crear', 'POST');
+    if (!res.ok) throw await fallo(res);
+    const id = existing?.id || (await res.json().catch(() => ({}))).id;
+    if (id) { zonaControlId = id; localStorage.setItem(clave, id); }
   }
 
   /* ── SOS / AVERÍA ── */
@@ -532,7 +565,7 @@
     btn.textContent = paused ? '▶ Reanudar' : '⏸ Pausar';
     btn.classList.toggle('active', paused);
     if (paused) { setStatus('idle', 'En pausa'); logEvent('info', 'Tracking pausado'); }
-    else { setStatus('sending', 'Reanudando…'); logEvent('info', 'Tracking reanudado'); sendAndSchedule(); }
+    else { setStatus('sending', 'Reanudando…'); logEvent('info', 'Tracking reanudado'); sendAndSchedule(true); }
   }
 
   function stopTracking() {
@@ -665,7 +698,7 @@
       if (wakeVideo && wakeVideo.paused) startWakeVideo();
       if (!document.getElementById('tracker').classList.contains('hidden') && !paused) {
         logEvent('info', 'Vuelta a primer plano: enviando posición');
-        sendAndSchedule();
+        sendAndSchedule(true);
       }
     }
   });
@@ -680,7 +713,7 @@
 <script src="placa.js?v=1"></script>
 <script src="aviso.js?v=2"></script>
 <script src="demo-datos.js"></script>
-<script src="guiado.js?v=18"></script>
+<script src="guiado.js?v=19"></script>
 <script src="mapa.js?v=3"></script>
 </body>
 </html>
