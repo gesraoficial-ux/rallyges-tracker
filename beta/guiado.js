@@ -92,11 +92,36 @@
     if (DEMO) return ruta.startsWith('/tramos') ? DEMO.tramos && { tramos: DEMO.tramos } : DEMO.detalle;
     const c = new AbortController(), t = setTimeout(() => c.abort(), 20000);
     try {
-      const res = await fetch(URL_GUIADO + ruta, { signal: c.signal });
+      // El PIN de tramos viaja en una cabecera y solo se recuerda en este móvil
+      const pin = lee(clavePin(), '');
+      const res = await fetch(URL_GUIADO + ruta, { signal: c.signal, headers: pin ? { 'X-Pin': pin } : {} });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { status: res.status });
       return data;
     } finally { clearTimeout(t); }
+  }
+
+  /* ── PIN de tramos ── */
+  const clavePin = () => `rallyges_pin_${eventoId}`;
+  let trasPin = null;
+  function pedirPin(mensaje, seguirCon) {
+    trasPin = seguirCon;
+    abrirHoja(`<h2>🔒 PIN de tramos</h2><p>${esc(mensaje)}. Pídelo a la organización.</p>
+      <input id="gPin" type="tel" inputmode="numeric" autocomplete="off" maxlength="12" aria-label="PIN de tramos"
+        style="width:100%;font-size:30px;text-align:center;letter-spacing:6px;padding:12px;border-radius:12px;border:2px solid #888">
+      <button class="btn btn-primary" data-accion="pin">Entrar</button>`);
+  }
+  function enviarPin() {
+    const v = ($('gPin')?.value || '').trim();
+    if (!v) return;
+    guarda(clavePin(), v);
+    if (trasPin) trasPin();
+  }
+  // Devuelve true si el error era del PIN y ya se ha atendido
+  function errorDePin(e, seguirCon) {
+    if (e.status === 401) { guarda(clavePin(), ''); pedirPin(e.message, seguirCon); return true; }
+    if (e.status === 429) { guarda(clavePin(), ''); abrirHoja(`<h2>Acceso bloqueado</h2><p>${esc(e.message)}</p>`); return true; }
+    return false;
   }
 
   /* ── pantallas ── */
@@ -113,7 +138,7 @@
         `<button class="g-tramo" data-id="${esc(t.id)}"><b>${esc(t.nombre)}</b></button>`).join('') : '<p>No hay tramos con recorrido cargado.</p>') +
         (tramo ? '<button class="btn btn-ghost" data-accion="quitar">Solo enviar posición</button>' : ''));
     } catch (e) {
-      if (n === eligiendo) abrirHoja(`<h2>Sin conexión con el guiado</h2><p>${esc(e.message)}. El envío de tu posición no se ve afectado.</p>`);
+      if (n === eligiendo && !errorDePin(e, G.abrir)) abrirHoja(`<h2>Sin conexión con el guiado</h2><p>${esc(e.message)}. El envío de tu posición no se ve afectado.</p>`);
     }
   };
 
@@ -136,7 +161,7 @@
       panel().classList.remove('hidden');
       pintar(); escuchar();
     } catch (e) {
-      if (n === eligiendo) abrirHoja(`<h2>No se ha podido cargar</h2><p>${esc(e.message)}</p>`);
+      if (n === eligiendo && !errorDePin(e, () => elegir(id))) abrirHoja(`<h2>No se ha podido cargar</h2><p>${esc(e.message)}</p>`);
     }
   }
 
@@ -473,11 +498,13 @@
     if (b.classList.contains('g-tramo')) { prepararAudio(); return void elegir(b.dataset.id); }
     const a = b.dataset.accion;
     if (a === 'cerrarHoja') cerrarHoja();
+    else if (a === 'pin') { prepararAudio(); enviarPin(); }
     else if (a === 'quitar') G.quitar();
     else if (a === 'filtro') filtro();
     else if (a === 'saltar') { pasados.add(b.dataset.id); pintar(); }   // solo puntos previos
     else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la ${tramo.haciaMeta ? 'llegada' : 'salida'}</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${destino()[1].toFixed(5)},${destino()[0].toFixed(5)}">`);
   }));
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'gPin') seguro(enviarPin); });
   document.addEventListener('change', e => seguro(() => {
     const c = e.target;
     if (c.dataset.tipo) { c.checked ? ocultos.delete(c.dataset.tipo) : ocultos.add(c.dataset.tipo); guarda('rallyges_beta_ocultos', [...ocultos]); pintar(); }
