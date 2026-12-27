@@ -1,7 +1,7 @@
 /* RALLYGES · Mapa del tramo (beta): track, puntos con sus iconos y tu posición */
 (() => {
   const $ = id => document.getElementById(id);
-  let mapa = null, capas = {}, capaTramo = null, yo = null, marcas = new Map(), dibujado = '', elegido = null, seguir = false, fondo = 'calle', reloj = null, clave;
+  let mapa = null, capas = {}, capaTramo = null, yo = null, marcas = new Map(), dibujado = '', elegido = null, seguir = false, fondo = 'calle', reloj = null;
 
   const estilo = document.createElement('style');
   estilo.textContent = `
@@ -47,14 +47,8 @@
 
   const aviso = txt => { const a = $('mAviso'); a.textContent = txt; a.style.display = txt ? 'block' : 'none'; };
 
-  async function ponerFondo(cual) {
-    if (cual === 'satelite' && !capas.satelite) {
-      if (clave === undefined) { try { clave = (await window.GUIADO.config()).mapbox || null; } catch (_) { aviso('No se puede cargar el satélite ahora (sin conexión).'); return; } }
-      if (!clave) { aviso('El satélite todavía no está activado en el servidor.'); setTimeout(() => aviso(''), 5000); clave = undefined; return; }
-      capas.satelite = L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/tiles/512/{z}/{x}/{y}?access_token=${clave}`,
-        { tileSize: 512, zoomOffset: -1, maxZoom: 20, attribution: '© Mapbox © OpenStreetMap' });
-    }
-    fondo = cual; aviso('');
+  function ponerFondo(cual) {
+    fondo = cual;
     Object.values(capas).forEach(c => mapa.removeLayer(c));
     capas[cual].addTo(mapa);
     caja.querySelectorAll('.m-seg button').forEach(b => b.classList.toggle('on', b.dataset.m === cual));
@@ -126,11 +120,14 @@
       if (!mapa) {
         mapa = L.map('mLienzo', { zoomControl: false });
         capas.calle = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' });
+        // Ortofoto PNOA del IGN: libre y sin clave (detalle completo solo en España)
+        capas.satelite = L.tileLayer('https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
+          { maxZoom: 20, maxNativeZoom: 19, attribution: 'PNOA © IGN España' });
         capaTramo = L.layerGroup().addTo(mapa);
         mapa.on('dragstart', () => ponerSeguir(false));
         mapa.on('click', () => { elegido = null; pintar(); });
         mapa.setView(d.tramo.track[0], 13);
-        await ponerFondo('calle');
+        ponerFondo('calle');
       }
       mapa.invalidateSize();
       dibujado = ''; ponerSeguir(false);

@@ -342,7 +342,6 @@
       return { txt: fmt(metros(pos, [z.lat, z.lng])), como: 'En línea recta' };
     }
   };
-  G.config = () => api('/config');
 
   /* ── pintado ── */
   const distA = z => {
