@@ -1,0 +1,236 @@
+/* RALLYGES · Aviso de incidente enviado por Dirección de Carrera (beta) */
+(() => {
+  const URL_GUIADO = 'https://rallyges-guiado.avacac.workers.dev';
+  if (new URLSearchParams(location.search).has('demo')) return;
+  const $ = id => document.getElementById(id);
+  const CADA = 30000, TEXTO = 'Acude solo si Dirección de Carrera te lo indica';
+  let avisos = [], vistos = new Set(), abierto = null, pos = null, rumbo = null, ancla = null, ruta = null, pidiendo = 0;
+  let relojPos = null, mapa = null, capa = null, encuadrado = false, audio = null, fondo = 'calle', teselas = null;
+
+  const estilo = document.createElement('style');
+  estilo.textContent = `
+    #avFranja{position:fixed;left:8px;right:8px;top:calc(6px + env(safe-area-inset-top));z-index:45;display:none;background:var(--sos,#d62839);color:#fff;border:2px solid #fff;border-radius:12px;padding:12px;font:800 18px 'Barlow Condensed',sans-serif;text-transform:uppercase}
+    #avAlerta{position:fixed;inset:0;z-index:120;background:#000c;display:none;align-items:center;justify-content:center;padding:14px}
+    #avAlerta>div{width:100%;max-width:380px;background:var(--sos,#d62839);color:#fff;border:3px solid #fff;border-radius:18px;padding:22px 16px;text-align:center;display:flex;flex-direction:column;gap:14px}
+    #avAlerta h2{font:800 34px 'Barlow Condensed',sans-serif;text-transform:uppercase}
+    #avAlerta b{font-size:20px}
+    #avAlerta button,#avPantalla button{font:800 20px 'Barlow Condensed',sans-serif;text-transform:uppercase;border-radius:14px;padding:15px;border:2px solid #fff;background:transparent;color:#fff}
+    #avAlerta [data-a=ir]{background:#fff;color:#d62839}
+    #avPantalla{position:fixed;inset:0;z-index:46;background:var(--navy,#16223f);color:#fff;display:none;flex-direction:column;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));text-align:center}
+    #avPantalla .av-cab{display:flex;gap:10px;align-items:center;text-align:left}
+    #avPantalla .av-cab button{font-size:14px;padding:8px 12px;border-width:1px;border-color:#3b4779}
+    #avTipo{background:var(--sos,#d62839);border-radius:12px;padding:9px;font:800 20px 'Barlow Condensed',sans-serif;text-transform:uppercase}
+    #avComo{color:#aab4cf;font-size:13px;text-transform:uppercase}
+    #avDist{display:flex;gap:14px;justify-content:center;align-items:center;font:800 54px/1 'Barlow Condensed',sans-serif}
+    #avFlecha{width:46px;height:46px;border:3px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center}
+    #avCaja{position:relative;flex:1;min-height:120px;border-radius:12px;overflow:hidden;background:#2b3452}
+    #avMapa{position:absolute;inset:0}
+    #avPantalla #avFondo{position:absolute;top:8px;right:8px;z-index:1000;font-size:13px;padding:7px 10px;background:#1a2340;border-width:1px}
+    #avPantalla [data-a=maps]{background:var(--orange,#f2873a);border-color:var(--orange,#f2873a);color:#1a1209}
+    #avPantalla p{font-size:13px;color:var(--warn,#ffc83d)}
+    .av-emer{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    #avPantalla .av-emer [data-a=sos]{background:var(--sos,#d62839);border:0}
+    .av-x{background:var(--sos,#d62839);color:#fff;border:3px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}`;
+  document.head.appendChild(estilo);
+  document.body.insertAdjacentHTML('beforeend', `
+    <button id="avFranja" data-a="ver"></button>
+    <div id="avAlerta"><div><h2 id="avTit"></h2><b id="avLugar"></b><span>${TEXTO}</span><button data-a="ir">Ir al incidente</button><button data-a="cerrar">Cerrar</button></div></div>
+    <div id="avPantalla">
+      <div class="av-cab"><button data-a="volver">← Volver</button><b id="avSitio"></b></div>
+      <div id="avTipo"></div>
+      <div><div id="avComo"></div><div id="avDist"><span id="avKm">…</span><span id="avFlecha"><svg width="30" height="30" viewBox="0 0 24 24" fill="#fff"><path d="M12 2l7 19-7-5-7 5z"/></svg></span></div></div>
+      <div id="avCaja"><div id="avMapa"></div><button id="avFondo" data-a="fondo">Satélite</button></div>
+      <button data-a="maps">🧭 Abrir en Maps</button>
+      <p>${TEXTO}</p>
+      <div class="av-emer"><button data-a="sos">🆘 SOS</button><button data-a="mensaje">✉️ Mensaje</button></div>
+    </div>`);
+
+  /* ── utilidades ── */
+  const R = Math.PI / 180;
+  const metros = (a, b) => Math.hypot((b[1] - a[1]) * Math.cos((a[0] + b[0]) / 2 * R), b[0] - a[0]) * R * 6371000;
+  const rumboEntre = (a, b) => Math.atan2((b[1] - a[1]) * Math.cos(a[0] * R), b[0] - a[0]) / R;
+  const fmt = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`;
+  const punto = a => [a.lat, a.lng];
+  function descifrar(txt) {
+    const pts = []; let i = 0, lat = 0, lng = 0;
+    const leer = () => { let r = 0, d = 0, c; do { c = txt.charCodeAt(i++) - 63; r |= (c & 31) << d; d += 5; } while (c >= 32); return r & 1 ? ~(r >> 1) : r >> 1; };
+    while (i < txt.length) { lat += leer(); lng += leer(); pts.push([lat / 1e5, lng / 1e5]); }
+    return pts;
+  }
+  function sonar() {
+    try { if (navigator.vibrate) navigator.vibrate([400, 150, 400, 150, 400]); } catch (_) {}
+    try {
+      if (!audio) return;
+      audio.resume();
+      for (let i = 0; i < 6; i++) {
+        const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + i * 0.28;
+        o.type = 'square'; o.frequency.value = i % 2 ? 660 : 990; g.gain.value = 0.25;
+        o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.22);
+      }
+    } catch (_) {}
+  }
+  // El sonido solo se puede preparar desde un toque; ambient = no corta la música del coche
+  document.addEventListener('click', () => {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'ambient';
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)(); audio.resume();
+    } catch (_) {}
+  }, true);
+
+  /* ── consulta de avisos ── */
+  async function consultar() {
+    if (!zonaControlId || $('tracker').classList.contains('hidden')) return;
+    try {
+      const res = await fetch(`${URL_GUIADO}/avisos?yo=${zonaControlId}`);
+      if (!res.ok) return;                                   // sin respuesta buena se mantiene lo que había
+      recibir((await res.json()).avisos || []);
+    } catch (_) {}
+  }
+  function recibir(lista) {
+    avisos = lista;
+    const nuevo = lista.find(a => !vistos.has(a.id));
+    if (nuevo) {
+      vistos.add(nuevo.id);
+      $('avAlerta').dataset.id = nuevo.id;
+      $('avTit').textContent = `⚠️ ${nuevo.tipo}`;
+      $('avLugar').textContent = nuevo.lugar;
+      $('avAlerta').style.display = 'flex';
+      sonar();
+    }
+    const sigue = id => lista.some(a => a.id === id);
+    if ($('avAlerta').style.display === 'flex' && !sigue($('avAlerta').dataset.id)) $('avAlerta').style.display = 'none';
+    lista.forEach(a => vistos.add(a.id));
+    [...vistos].forEach(id => { if (!sigue(id)) vistos.delete(id); });   // si se vuelve a marcar, avisa otra vez
+    if (abierto) {
+      const a = lista.find(x => x.id === abierto.id);
+      if (!a) { cerrar(); alert('Dirección de Carrera ha retirado el aviso.'); }
+      else if (metros(punto(a), punto(abierto)) > 20) { abierto = a; ruta = null; encuadrado = false; pintar(); }
+    }
+    franja();
+  }
+  function franja() {
+    const a = avisos[0];
+    $('avFranja').style.display = a && !abierto ? 'block' : 'none';
+    if (a) $('avFranja').textContent = `⚠️ ${a.tipo}${a.lugar ? ' · ' + a.lugar : ''} — ver`;
+  }
+
+  /* ── pantalla del incidente ── */
+  function abrir(id) {
+    const a = avisos.find(x => x.id === id) || avisos[0];
+    if (!a) return;
+    abierto = a; ruta = null; encuadrado = false; pidiendo = 0;
+    $('avAlerta').style.display = 'none';
+    if ($('saver').classList.contains('show')) $('saver').click();
+    $('avPantalla').style.display = 'flex';
+    $('avSitio').textContent = a.lugar;
+    $('avTipo').textContent = `⚠️ ${a.tipo}`;
+    franja(); pintar(); cargarMapa(); posicion();
+    clearInterval(relojPos); relojPos = setInterval(posicion, 3000);
+  }
+  function cerrar() {
+    abierto = null; clearInterval(relojPos);
+    $('avPantalla').style.display = 'none';
+    franja();
+  }
+  function posicion() {
+    navigator.geolocation.getCurrentPosition(p => {
+      pos = [p.coords.latitude, p.coords.longitude];
+      if (!ancla) ancla = pos;
+      else if (metros(ancla, pos) > 15) { rumbo = rumboEntre(ancla, pos); ancla = pos; }
+      pedirRuta(); pintar();
+    }, () => {}, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  }
+  const fueraDeRuta = () => !ruta || !ruta.pts.length || Math.min(...ruta.pts.map(p => metros(pos, p))) > 80;
+  async function pedirRuta() {
+    if (!abierto || !pos || !fueraDeRuta() || Date.now() - pidiendo < 20000) return;
+    pidiendo = Date.now();
+    const de = abierto;
+    try {
+      const res = await fetch(`${URL_GUIADO}/ruta?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${de.lng.toFixed(5)},${de.lat.toFixed(5)}`);
+      const r = await res.json();
+      if (!res.ok || !r.linea || abierto !== de) return;
+      const pts = descifrar(r.linea), hueco = pts.length ? metros(pts[pts.length - 1], punto(de)) : 0;
+      ruta = { pts, campo: hueco > 60 ? hueco : 0 };
+      pintar();
+    } catch (_) {}
+  }
+  // Lo que queda: desde el punto más cercano de la ruta hasta su final, más el tramo sin carretera
+  function restante() {
+    const recta = metros(pos, punto(abierto));
+    if (!ruta || !ruta.pts.length || recta < 150) return { m: recta, como: 'en línea recta' };
+    let i = 0;
+    ruta.pts.forEach((p, k) => { if (metros(pos, p) < metros(pos, ruta.pts[i])) i = k; });
+    let m = metros(pos, ruta.pts[i]);
+    for (let k = i + 1; k < ruta.pts.length; k++) m += metros(ruta.pts[k - 1], ruta.pts[k]);
+    return ruta.campo ? { m: m + ruta.campo, como: `${fmt(m)} por carretera + ${fmt(ruta.campo)} campo a través` } : { m, como: 'por carretera' };
+  }
+  function pintar() {
+    if (!abierto) return;
+    if (!pos) { $('avKm').textContent = '…'; $('avComo').textContent = 'Buscando GPS'; return; }
+    const d = restante();
+    $('avKm').textContent = fmt(d.m);
+    $('avComo').textContent = d.como + (rumbo === null ? ' · flecha referida al norte' : '');
+    $('avFlecha').style.transform = `rotate(${rumboEntre(pos, punto(abierto)) - (rumbo || 0)}deg)`;
+    dibujar();
+  }
+
+  /* ── mapa ── */
+  function leaflet() {
+    if (window.L) return Promise.resolve();
+    if (!document.querySelector('link[href="vendor/leaflet.css"]')) { const c = document.createElement('link'); c.rel = 'stylesheet'; c.href = 'vendor/leaflet.css'; document.head.appendChild(c); }
+    return new Promise((ok, mal) => { const s = document.createElement('script'); s.src = 'vendor/leaflet.js'; s.onload = ok; s.onerror = mal; document.head.appendChild(s); });
+  }
+  function ponerFondo() {
+    if (teselas) teselas.remove();
+    teselas = fondo === 'calle'
+      ? L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' })
+      : L.tileLayer('https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'PNOA © IGN España' });
+    teselas.addTo(mapa);
+    $('avFondo').textContent = fondo === 'calle' ? 'Satélite' : 'Callejero';
+  }
+  async function cargarMapa() {
+    try { await leaflet(); } catch (_) { return; }
+    if (!mapa) { mapa = L.map('avMapa', { zoomControl: false }).setView(punto(abierto), 14); capa = L.layerGroup().addTo(mapa); ponerFondo(); }
+    mapa.invalidateSize();
+    dibujar();
+  }
+  function dibujar() {
+    if (!mapa || !abierto) return;
+    capa.clearLayers();
+    const fin = punto(abierto);
+    if (ruta && ruta.pts.length) {
+      L.polyline(ruta.pts, { color: '#2f7de1', weight: 6 }).addTo(capa);
+      if (ruta.campo) L.polyline([ruta.pts[ruta.pts.length - 1], fin], { color: '#2f7de1', weight: 5, dashArray: '8 8' }).addTo(capa);
+    }
+    L.marker(fin, { icon: L.divIcon({ className: 'av-x', html: '!', iconSize: [34, 34] }) }).addTo(capa);
+    if (pos) L.circleMarker(pos, { radius: 9, color: '#fff', weight: 3, fillColor: '#2f7de1', fillOpacity: 1 }).addTo(capa);
+    if (!encuadrado) {
+      if (pos) { mapa.fitBounds(L.latLngBounds([pos, fin, ...(ruta ? ruta.pts : [])]), { padding: [30, 30] }); encuadrado = !!ruta; }
+      else mapa.setView(fin, 14);
+    }
+  }
+
+  /* ── botones ── */
+  document.addEventListener('click', e => {
+    const b = e.target.closest('#avFranja [data-a], #avFranja, #avAlerta [data-a], #avPantalla [data-a]');
+    if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'ir') abrir($('avAlerta').dataset.id);
+    else if (a === 'cerrar') $('avAlerta').style.display = 'none';
+    else if (a === 'ver') abrir();
+    else if (a === 'volver') cerrar();
+    else if (a === 'fondo') { fondo = fondo === 'calle' ? 'satelite' : 'calle'; if (mapa) ponerFondo(); }
+    else if (a === 'sos') reportarIncidente('SOS');
+    else if (a === 'mensaje') abrirMensaje();
+    else if (a === 'maps' && abierto) {
+      if (!confirm('Mientras estés en Maps, esta app puede dejar de enviar tu posición. Vuelve a ella en cuanto puedas. ¿Abrir Maps?')) return;
+      const d = `${abierto.lat},${abierto.lng}`;
+      window.open(/iPhone|iPad|Macintosh/.test(navigator.userAgent) ? `https://maps.apple.com/?daddr=${d}&dirflg=d` : `https://www.google.com/maps/dir/?api=1&destination=${d}`, '_blank');
+    }
+  });
+
+  setInterval(consultar, CADA);
+  // Primera consulta en cuanto haya posición registrada
+  const arranque = setInterval(() => { if (zonaControlId) { clearInterval(arranque); consultar(); } }, 2000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) consultar(); });
+})();
