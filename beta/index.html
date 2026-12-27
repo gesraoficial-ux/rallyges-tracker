@@ -193,6 +193,13 @@
   .g-mapa { width: 100%; border-radius: 12px; }
   .g-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .g-botones .btn { margin: 0; padding-left: 4px; padding-right: 4px; font-size: 14px; letter-spacing: 0; white-space: nowrap; }
+  .placa[hidden] { display: none; }
+  #eventoCerrado img.placa-grande, img.placa-grande { display: block; align-self: center; width: auto; max-width: 100%; max-height: 130px; border-radius: 8px; }
+  .evt-fila { width: 100%; max-width: 400px; display: flex; align-items: center; gap: 10px; }
+  .evt-fila .evt-title { flex: 1; min-width: 0; }
+  img.placa-mini { max-width: 110px; max-height: 60px; border-radius: 6px; }
+  body.con-placa .brand img, body.con-placa #eventoCerrado img:not(.placa) { max-width: 180px; }
+  body.con-placa .evt-fila .evt-title { font-size: 28px; }
 </style>
 </head>
 <body>
@@ -200,6 +207,7 @@
 <!-- ══ EVENTO CERRADO ══ -->
 <div id="eventoCerrado">
   <img src="../260202 logo alargado.png" alt="RALLYGES">
+  <img class="placa placa-grande" alt="Placa del evento" hidden>
   <div class="cerrado-titulo">Este evento ha finalizado<br>o no está activo</div>
   <div class="cerrado-nombre" id="cerradoNombre"></div>
   <button class="btn btn-ghost" style="max-width:300px" onclick="window.location.reload()">🔄 Reintentar</button>
@@ -213,6 +221,7 @@
     <small>Powered by RALLYGES v3.3 BETA</small>
   </div>
   <div class="card" id="configCard">
+    <img class="placa placa-grande" alt="Placa del evento" hidden>
     <div class="event-name" id="loginEventoNombre"></div>
     <div class="field">
       <label for="username">Tu alias / función</label>
@@ -233,7 +242,10 @@
     <div class="chip">👤 <span id="displayName">—</span></div>
   </div>
 
-  <div class="evt-title" id="trackerEvento"></div>
+  <div class="evt-fila">
+    <img class="placa placa-mini" alt="Placa del evento" hidden>
+    <div class="evt-title" id="trackerEvento"></div>
+  </div>
 
   <div class="status idle" id="statusBox">
     <div class="ring">
@@ -665,6 +677,7 @@
   <div class="sv-sub">Último envío: <span id="saverLast">—</span></div>
   <div class="sv-hint">Toca la pantalla para volver</div>
 </div>
+<script src="placa.js?v=1"></script>
 <script src="demo-datos.js"></script>
 <script src="guiado.js?v=18"></script>
 <script src="mapa.js?v=3"></script>
