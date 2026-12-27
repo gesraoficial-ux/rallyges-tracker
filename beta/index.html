@@ -190,6 +190,8 @@
   .g-check input { width: 24px; height: 24px; flex-shrink: 0; accent-color: var(--orange); }
   .g-sep { border-top: 1px solid var(--navy-3); padding-top: 14px; }
   .g-mapa { width: 100%; border-radius: 12px; }
+  .g-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .g-botones .btn { margin: 0; padding-left: 4px; padding-right: 4px; font-size: 14px; letter-spacing: 0; white-space: nowrap; }
 </style>
 </head>
 <body>
@@ -253,8 +255,10 @@
     <div class="g-head"><b id="gTitulo"></b><button onclick="showSaver()">🌙 Negra</button><button onclick="GUIADO.abrir()">Cambiar</button></div>
     <div id="gCab"></div>
     <ul id="gLista"></ul>
-    <button class="btn btn-ghost" id="gMapaBtn">🗺 Mapa del tramo</button>
-    <button class="btn btn-ghost" data-accion="filtro">Elegir qué ver</button>
+    <div class="g-botones">
+      <button class="btn btn-ghost" id="gMapaBtn">🗺 Mapa del tramo</button>
+      <button class="btn btn-ghost" data-accion="filtro">Elegir qué ver</button>
+    </div>
   </div>
 
   <div class="emergency">
