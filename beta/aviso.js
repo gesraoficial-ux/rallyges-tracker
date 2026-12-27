@@ -35,9 +35,17 @@
     .av-emer{display:grid;grid-template-columns:1fr 1fr;gap:8px}
     #avPantalla .av-emer [data-a=sos]{background:var(--sos,#d62839);border:0}
     .av-x{background:var(--sos,#d62839);color:#fff;border:3px solid #fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}`;
+  estilo.textContent += `
+    #msAlerta{position:fixed;inset:0;z-index:130;background:#000c;display:none;align-items:center;justify-content:center;padding:14px}
+    #msAlerta>div{width:100%;max-width:380px;background:var(--navy,#16223f);color:#fff;border:3px solid #2f7de1;border-radius:18px;padding:20px 16px;text-align:center;display:flex;flex-direction:column;gap:12px}
+    #msAlerta h2{font:800 26px 'Barlow Condensed',sans-serif;text-transform:uppercase;color:#7ab8ff}
+    #msTexto{font:600 22px/1.3 'Barlow',sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;max-height:45dvh;overflow-y:auto}
+    #msAlerta small{color:#aab4cf;font-size:13px}
+    #msAlerta button{font:800 24px 'Barlow Condensed',sans-serif;text-transform:uppercase;border-radius:14px;padding:17px;border:0;background:#2f7de1;color:#fff}`;
   document.head.appendChild(estilo);
   document.body.insertAdjacentHTML('beforeend', `
     <div id="avFranjas"></div>
+    <div id="msAlerta"><div><h2 id="msTit"></h2><div id="msTexto"></div><small id="msPie"></small><button data-a="enterado">Enterado</button></div></div>
     <div id="avAlerta"><div><h2 id="avTit"></h2><b id="avLugar"></b><span>${TEXTO}</span><div id="avLista"></div><button data-a="cerrar">Cerrar</button></div></div>
     <div id="avPantalla">
       <div class="av-cab"><button data-a="volver">← Volver</button><b id="avSitio"></b></div>
@@ -86,14 +94,62 @@
     if ($('tracker').classList.contains('hidden')) {            // ha salido: se limpia todo
       if (abierto) cerrar();
       avisos = []; vistos.clear(); $('avAlerta').style.display = 'none'; franja();
+      mensajes = []; sonados.clear(); $('msAlerta').style.display = 'none';
       return;
     }
     if (!zonaControlId) return;
     try {
       const res = await fetch(`${URL_GUIADO}/avisos?yo=${zonaControlId}`);
       if (!res.ok) return;                                   // sin respuesta buena se mantiene lo que había
-      recibir((await res.json()).avisos || []);
+      const datos = await res.json();
+      recibir(datos.avisos || []);
+      recibirMensajes(datos.mensajes || []);
+      confirmar();
     } catch (_) {}
+  }
+  /* ── mensajes de Dirección ── */
+  let mensajes = [], sonados = new Set();
+  // Lo confirmado se recuerda en el móvil; si no hay cobertura se reintenta en la siguiente consulta
+  const guardado = clave => { try { return JSON.parse(localStorage.getItem(clave)) || []; } catch (_) { return []; } };
+  const guardar = (clave, v) => { try { localStorage.setItem(clave, JSON.stringify(v.slice(-200))); } catch (_) {} };
+  let leidos = guardado('rallyges_leidos'), pendientes = guardado('rallyges_leidos_pend'), confirmando = false;
+  function recibirMensajes(lista) {
+    mensajes = lista.filter(m => !leidos.includes(m.id));
+    const hayNuevo = mensajes.some(m => !sonados.has(m.id));
+    mensajes.forEach(m => sonados.add(m.id));
+    pintarMensaje();
+    if (mensajes.length) {
+      if (hayNuevo && $('saver').classList.contains('show')) $('saver').click();
+      sonar();                                               // insiste en cada consulta hasta "Enterado"
+    }
+  }
+  function pintarMensaje() {
+    const m = mensajes[0];
+    $('msAlerta').style.display = m ? 'flex' : 'none';
+    if (!m) return;
+    $('msTit').textContent = m.tipo === 'VISTO' ? '✓ Mensaje visto' : m.tipo === 'RESPUESTA' ? '↩ Respuesta de Dirección' : '✉️ Mensaje de Dirección';
+    $('msTexto').textContent = m.texto;
+    const hora = new Date(m.fecha);
+    $('msPie').textContent = [isNaN(hora) ? '' : hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), mensajes.length > 1 ? `quedan ${mensajes.length - 1} más` : ''].filter(Boolean).join(' · ');
+  }
+  function enterado() {
+    const m = mensajes.shift();
+    if (!m) return;
+    leidos.push(m.id); guardar('rallyges_leidos', leidos);
+    pendientes.push({ id: m.id, yo: zonaControlId }); guardar('rallyges_leidos_pend', pendientes);
+    pintarMensaje(); confirmar();
+  }
+  async function confirmar() {
+    if (confirmando) return;
+    confirmando = true;
+    for (const p of [...pendientes]) {
+      try {
+        const res = await fetch(`${URL_GUIADO}/leido?yo=${p.yo}&id=${p.id}`, { method: 'POST' });
+        if (!res.ok && res.status !== 403 && res.status !== 404) break;
+      } catch (_) { break; }
+      pendientes = pendientes.filter(x => x.id !== p.id); guardar('rallyges_leidos_pend', pendientes);
+    }
+    confirmando = false;
   }
   const distancia = a => pos ? `a ${fmt(metros(pos, punto(a)))} en línea recta` : '';
   const nombre = a => `⚠️ ${a.tipo}${a.lugar ? ' · ' + a.lugar : ''}`;
@@ -233,10 +289,11 @@
 
   /* ── botones ── */
   document.addEventListener('click', e => {
-    const b = e.target.closest('#avFranjas [data-a], #avAlerta [data-a], #avPantalla [data-a]');
+    const b = e.target.closest('#avFranjas [data-a], #avAlerta [data-a], #avPantalla [data-a], #msAlerta [data-a]');
     if (!b) return;
     const a = b.dataset.a;
-    if (a === 'ir') abrir(b.dataset.id);
+    if (a === 'enterado') enterado();
+    else if (a === 'ir') abrir(b.dataset.id);
     else if (a === 'cerrar') $('avAlerta').style.display = 'none';
     else if (a === 'volver') cerrar();
     else if (a === 'fondo') { fondo = fondo === 'calle' ? 'satelite' : 'calle'; if (mapa) ponerFondo(); }
