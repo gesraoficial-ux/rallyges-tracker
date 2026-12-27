@@ -15,6 +15,11 @@
   };
   fetch(`https://rallyges-guiado.avacac.workers.dev/placa?evento=${encodeURIComponent(evento)}`)
     .then(r => r.ok ? r.json() : null)
-    .then(d => d && probar([d.placa, d.reserva].filter(Boolean)))
+    .then(d => {
+      if (!d) return;
+      // Se guarda para poder llamar aunque luego no haya cobertura de datos
+      try { if (d.telefono !== undefined) localStorage.setItem(`rallyges_tel_${evento}`, d.telefono); } catch (e) {}
+      probar([d.placa, d.reserva].filter(Boolean));
+    })
     .catch(() => {});
 })();

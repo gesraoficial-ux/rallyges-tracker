@@ -23,6 +23,8 @@
     #covSos h2{color:#ff5a5a;margin:0;font-size:26px}
     #covSos p{margin:0;color:#aab6d6}
     #covSos button{border:0;border-radius:12px;padding:15px;font-size:17px;font-weight:700;background:#f28739;color:#161616}
+    #covTel{border-radius:12px;padding:15px;font-size:17px;font-weight:700;background:#dc2626;color:#fff;text-decoration:none}
+    #covTel[hidden]{display:none}
     #covSos button.sec{background:transparent;color:#fff;border:1px solid #46578a}
     #saver.sin .sv-main,#saver.sin .sv-sub{color:#ff5a5a}`;
   document.head.appendChild(css);
@@ -31,6 +33,7 @@
   const sos = document.createElement('div'); sos.id = 'covSos';
   sos.innerHTML = `<h2>SOS PENDIENTE DE ENVIAR</h2><p><b>Aún no lo ha recibido nadie.</b><br>Si puedes, llama por teléfono.</p>
     <p id="covSosInfo"></p>
+    <a id="covTel" hidden>📞 Llamar a dirección</a>
     <button id="covYa">Reintentar ahora</button><button id="covCerrar" class="sec">Cerrar (sigue reintentando)</button>
     <button id="covNo" class="sec">Cancelar SOS</button>`;
   document.body.append(bar, sos);
@@ -49,6 +52,8 @@
     if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; }
 
     const s = cola.find((i) => i.tipo === 'SOS-TRACKING');
+    const tel = localStorage.getItem(`rallyges_tel_${eventoId}`), a = document.getElementById('covTel');
+    a.hidden = !tel; if (tel) a.href = `tel:${tel}`;
     if (s) document.getElementById('covSosInfo').textContent = `Pulsado a las ${hora(s.pulsado)}. Reintento cada ${REINTENTO_SEG} s (intentos: ${s.intentos}).`;
     else sos.style.display = 'none';
 
