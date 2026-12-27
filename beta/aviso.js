@@ -130,7 +130,7 @@
     $('msTit').textContent = m.tipo === 'VISTO' ? '✓ Mensaje visto' : m.tipo === 'RESPUESTA' ? '↩ Respuesta de Dirección' : '✉️ Mensaje de Dirección';
     $('msTexto').textContent = m.texto;
     const hora = new Date(m.fecha);
-    $('msPie').textContent = [isNaN(hora) ? '' : hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), mensajes.length > 1 ? `quedan ${mensajes.length - 1} más` : ''].filter(Boolean).join(' · ');
+    $('msPie').textContent = [isNaN(hora) ? '' : hora.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }), mensajes.length > 1 ? (mensajes.length === 2 ? 'queda 1 más' : `quedan ${mensajes.length - 1} más`) : ''].filter(Boolean).join(' · ');
   }
   function enterado() {
     const m = mensajes.shift();
