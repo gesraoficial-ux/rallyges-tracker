@@ -127,6 +127,11 @@
   .sheet h2 { font-family: 'Barlow Condensed', sans-serif; font-size: 26px; text-transform: uppercase; letter-spacing: .5px; }
   .sheet p { color: var(--muted); font-size: 14px; }
   .sheet .btns { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; }
+  #msgOverlay .sheet { max-height: 100dvh; overflow-y: auto; gap: 10px; }
+  .msg-lista { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .msg-op { min-height: 52px; padding: 8px 10px; border-radius: 12px; border: 2px solid rgba(255,255,255,.18); background: transparent; color: #fff; font: 600 15px/1.2 inherit; font-family: inherit; }
+  .msg-op.sel { border-color: var(--orange); background: var(--orange); color: #111; }
+  #msgText { min-height: 70px; }
   .counter { text-align: right; font-size: 12px; color: var(--muted); margin-top: -8px; }
 
   /* ── toast ── */
@@ -303,8 +308,9 @@
   <div class="sheet">
     <h2>✉️ Mensaje a Dirección</h2>
     <p>Dirección de Carrera lo verá junto a tu posición. Si es una emergencia, usa SOS.</p>
+    <div class="msg-lista" id="msgLista"></div>
     <div class="field">
-      <textarea id="msgText" maxlength="280" placeholder="Escribe tu mensaje…" oninput="document.getElementById('msgCount').textContent=this.value.length+'/280'"></textarea>
+      <textarea id="msgText" maxlength="280" placeholder="Texto libre (opcional si eliges un mensaje)" oninput="document.getElementById('msgCount').textContent=this.value.length+'/280'"></textarea>
     </div>
     <div class="counter" id="msgCount">0/280</div>
     <div class="btns">
@@ -520,17 +526,38 @@
   }
 
   /* ── MENSAJE A DIRECCIÓN ── */
+  // Mensajes predefinidos (los mismos en todos los eventos)
+  const MENSAJES = ['En posición', 'Zona lista', 'Retraso en llegar a mi puesto', 'Público mal colocado',
+    'Falta material o señalización', 'Necesito relevo', 'Abandono mi puesto', 'Solicito que me llaméis', 'Protección eliminada'];
+  let msgElegido = '';
+
+  function elegirMensaje(texto) {
+    msgElegido = msgElegido === texto ? '' : texto;    // segundo toque: se desmarca
+    document.querySelectorAll('.msg-op').forEach(b => b.classList.toggle('sel', b.textContent === msgElegido));
+  }
+
+  function pintarMensajes() {
+    const caja = document.getElementById('msgLista');
+    caja.innerHTML = '';
+    msgElegido = '';
+    MENSAJES.forEach(t => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'msg-op'; b.textContent = t; b.onclick = () => elegirMensaje(t);
+      caja.appendChild(b);
+    });
+  }
+
   function abrirMensaje() {
     if (!zonaControlId) { alert('Aún no se ha registrado ninguna posición GPS. Espera al primer envío.'); return; }
+    pintarMensajes();
     document.getElementById('msgOverlay').classList.add('show');
-    setTimeout(() => document.getElementById('msgText').focus(), 100);
   }
   function cerrarMensaje() { document.getElementById('msgOverlay').classList.remove('show'); }
 
   async function enviarMensaje() {
     const ta = document.getElementById('msgText');
-    const texto = ta.value.trim();
-    if (!texto) { ta.focus(); return; }
+    const texto = [msgElegido, ta.value.trim()].filter(Boolean).join('\n');
+    if (!texto) { toast('Elige un mensaje o escribe un texto', true); return; }
     const btn = document.getElementById('msgSend');
     btn.disabled = true;
 
