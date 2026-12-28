@@ -5,7 +5,9 @@
   try { fondo = localStorage.getItem('rallyges_fondo') || 'calle'; } catch (e) {}
 
   // Mapa orientado a la marcha: se gira la caja entera y los iconos se contragiran
-  let rumbo = false, giro = 0;
+  let rumbo = false, giro = 0, flecha = 0;
+  // Flecha suave: desliza de la posición pintada a la última lectura, en lo que tarda en llegar la siguiente
+  let vista = null, desde = null, hasta = null, t0 = 0, dura = 2000, cambio = 0, mirado = 0, cuadro = 0, zoomando = false;
   try { rumbo = localStorage.getItem('rallyges_rumbo') === '1'; } catch (e) {}
 
   const estilo = document.createElement('style');
@@ -39,7 +41,7 @@
     .m-pie{padding:9px 12px calc(9px + env(safe-area-inset-bottom));text-align:center;font-size:14px;color:var(--ok,#5fd98a)}
     .m-punto{background:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px #0008;font-size:18px}
     .m-punto img{width:30px;height:30px;object-fit:contain}
-    .m-yo svg{width:34px;height:34px;filter:drop-shadow(0 1px 3px #000a)}
+    .m-yo svg{width:34px;height:34px;transition:transform .8s linear;filter:drop-shadow(0 1px 3px #000a)}
     #gMapaBtn{width:100%}`;
   document.head.appendChild(estilo);
 
@@ -107,11 +109,38 @@
     colocar();
   }
   function girar(marcha) {
-    if (!rumbo || marcha === null) return;            // parado se mantiene el último rumbo
-    giro += ((marcha - giro) % 360 + 540) % 360 - 180; // por el camino corto (359° → 1° son 2°)
+    if (marcha === null) return;                      // parado se mantiene el último rumbo
+    flecha += ((marcha - flecha) % 360 + 540) % 360 - 180; // por el camino corto (359° → 1° son 2°)
+    if (!rumbo) return;
+    giro = flecha;
     const el = $('mLienzo');
     el.style.transform = `rotate(${-giro}deg)`;
     el.style.setProperty('--giro', `${giro}deg`);
+  }
+
+  function colocarYo(p) {
+    vista = p;
+    if (yo) yo.setLatLng(p);
+    if (seguir && !zoomando) mapa.setView(p, mapa.getZoom(), { animate: false });
+  }
+  function animar(ahora) {
+    cuadro = requestAnimationFrame(animar);
+    if (!mapa || !yo) return;
+    if (ahora - mirado > 150) {
+      mirado = ahora;
+      const p = window.GUIADO.datos()?.pos;
+      if (p && (!hasta || p[0] !== hasta[0] || p[1] !== hasta[1])) {
+        dura = Math.min(3000, Math.max(500, cambio ? ahora - cambio : 2000));
+        cambio = ahora; hasta = [p[0], p[1]]; t0 = ahora;
+        // primera lectura o salto grande (más de 200 m): se coloca directamente
+        desde = vista && mapa.distance(vista, hasta) < 200 ? vista : null;
+        if (!desde) { colocarYo(hasta); t0 = 0; }
+      }
+    }
+    if (!desde || !t0) return;
+    const k = Math.min(1, (ahora - t0) / dura);
+    colocarYo([desde[0] + (hasta[0] - desde[0]) * k, desde[1] + (hasta[1] - desde[1]) * k]);
+    if (k === 1) t0 = 0;
   }
 
   function ficha(d) {
@@ -155,11 +184,10 @@
     if (d.pos) {
       if (!yo) yo = L.marker(d.pos, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: 'm-yo', iconSize: [34, 34],
         html: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="11" fill="#1e88ff" stroke="#fff" stroke-width="3"/><path id="mPunta" d="M20 5 L30 31 L20 25 L10 31Z" fill="#1e88ff" stroke="#fff" stroke-width="2.5"/></svg>' }) }).addTo(mapa);
-      yo.setLatLng(d.pos);
+      if (!vista) { vista = d.pos; yo.setLatLng(d.pos); }
       const svg = yo.getElement().querySelector('svg'), punta = svg.querySelector('path'), punto = svg.querySelector('circle');
       punta.style.display = d.marcha === null ? 'none' : ''; punto.style.display = d.marcha === null ? '' : 'none';
-      svg.style.transform = `rotate(${Math.round(d.marcha || 0)}deg)`;
-      if (seguir) mapa.panTo(d.pos, { animate: false });
+      svg.style.transform = d.marcha === null ? '' : `rotate(${flecha}deg)`;
     }
     ficha(d);
     const estado = $('statusText')?.textContent.trim() || 'Tracking activo', ultimo = $('dispLast')?.textContent.trim();
@@ -168,7 +196,7 @@
     $('mPie').style.color = bien ? '' : '#f5c85a';
   }
 
-  function cerrar() { caja.classList.remove('show'); clearInterval(reloj); }
+  function cerrar() { caja.classList.remove('show'); clearInterval(reloj); cancelAnimationFrame(cuadro); }
 
   async function abrir() {
     const d = window.GUIADO.datos();
@@ -190,15 +218,19 @@
         capaTramo = L.layerGroup().addTo(mapa);
         new ResizeObserver(() => mapa.invalidateSize()).observe($('mLienzo'));
         mapa.on('dragstart', () => ponerSeguir(false));
+        mapa.on('zoomstart', () => { zoomando = true; });
+        mapa.on('zoomend', () => { zoomando = false; });
         mapa.on('click', () => { elegido = null; pintar(); });
         mapa.setView(d.tramo.track[0], 13);
         ponerFondo(fondo);
       }
+      vista = hasta = desde = null; cambio = t0 = 0;
       dibujado = ''; ponerRumbo(rumbo); ponerSeguir(rumbo);
       mapa.invalidateSize();
       if (rumbo && d.pos) mapa.setView(d.pos, Math.max(mapa.getZoom(), 16), { animate: false });
       pintar();
       clearInterval(reloj); reloj = setInterval(pintar, 1000);
+      cancelAnimationFrame(cuadro); cuadro = requestAnimationFrame(animar);
     } catch (e) { console.error('mapa', e); aviso('No se pudo abrir el mapa. Revisa la cobertura y vuelve a probar.'); }
   }
 
