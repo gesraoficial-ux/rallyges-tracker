@@ -110,6 +110,10 @@
   .btn-sos span, .btn-averia span { font-size: 30px; line-height: 1; }
   .btn-sos:active, .btn-averia:active { transform: scale(.97); }
 
+  /* SOS y avería a media altura: icono y texto en la misma línea */
+  .btn-sos, .btn-averia { flex-direction: row; justify-content: center; gap: 8px; padding: 12px 6px; flex-shrink: 0; }
+  .btn-sos span, .btn-averia span { font-size: 26px; }
+
   .btn-msg { width: 100%; max-width: 400px; background: var(--navy-2); border: 2px solid var(--orange); color: var(--orange); border-radius: 16px; padding: 16px; font-family: 'Barlow Condensed', sans-serif; font-size: 24px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; cursor: pointer; }
   .btn-msg:active { background: var(--orange-dim); }
 
