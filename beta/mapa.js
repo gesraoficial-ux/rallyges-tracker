@@ -21,6 +21,11 @@
     #mLienzo.girado{transition:transform .8s linear}
     #mLienzo.girado .m-punto{transform:rotate(var(--giro));transition:transform .8s linear}
     #mLienzo.girado .leaflet-control-attribution{display:none}
+    .m-fuera{position:absolute;left:8px;right:8px;top:58px;z-index:1001;display:none;align-items:center;gap:12px;background:var(--sos,#d62839);color:#fff;border:2px solid #fff;border-radius:14px;padding:8px 12px}
+    .m-fuera.show{display:flex}.m-fuera div:nth-child(2){flex:1;min-width:0;font:800 22px 'Barlow Condensed',sans-serif;text-transform:uppercase;line-height:1.05}
+    .m-fuera small{display:block;font:600 14px 'Barlow',sans-serif;text-transform:none}
+    .m-fuera strong{font:800 30px 'Barlow Condensed',sans-serif;white-space:nowrap}
+    .m-fuera svg{display:block;width:44px;height:44px}
     #mAtrib{position:absolute;right:0;bottom:0;z-index:1000;display:none;background:#fffc;color:#333;font-size:10px;padding:1px 5px}
     #mLienzo{position:absolute;inset:0;background:#2b3452}
     #mFondo{position:absolute;top:10px;right:10px;z-index:1000;font:700 14px inherit;font-family:inherit;color:#fff;background:#1a2340;border:1px solid #3b4779;border-radius:10px;padding:9px 10px}
@@ -51,7 +56,7 @@
     <div class="m-caja"><div id="mLienzo"></div>
       <select id="mFondo" aria-label="Tipo de mapa"><option value="calle">Callejero</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option><option value="relieve">Relieve</option><option value="satelite">Satélite</option></select>
       <div class="m-aviso" id="mAviso"></div>
-      <div id="mAtrib"></div>
+      <div id="mAtrib"></div><div class="m-fuera" id="mFuera" role="alert"><div></div><div>⚠️ Fuera del tramo<small></small></div><strong></strong></div>
       <div class="m-bot"><button data-m="rumbo">🧭<br>Rumbo</button><button data-m="seguir">📍<br>Seguirme</button><button data-m="todo">⛶<br>Todo</button></div>
       <div class="m-ficha" id="mFicha"></div></div>
     <div class="m-emer"><button data-m="sos">🆘 SOS</button><button data-m="averia">⚠️ AVERÍA</button><button data-m="mensaje">✉️ Mensaje a Dirección</button></div>
@@ -188,6 +193,13 @@
       const svg = yo.getElement().querySelector('svg'), punta = svg.querySelector('path'), punto = svg.querySelector('circle');
       punta.style.display = d.marcha === null ? 'none' : ''; punto.style.display = d.marcha === null ? '' : 'none';
       svg.style.transform = d.marcha === null ? '' : `rotate(${flecha}deg)`;
+    }
+    const fu = $('mFuera');
+    fu.classList.toggle('show', !!d.fuera);
+    if (d.fuera) {
+      if (fu.firstChild.innerHTML !== d.fuera.flecha) fu.firstChild.innerHTML = d.fuera.flecha;
+      fu.querySelector('small').textContent = d.fuera.lado ? 'Recorrido: ' + d.fuera.lado.toLowerCase() : '';
+      fu.querySelector('strong').textContent = d.fuera.dist;
     }
     ficha(d);
     const estado = $('statusText')?.textContent.trim() || 'Tracking activo', ultimo = $('dispLast')?.textContent.trim();

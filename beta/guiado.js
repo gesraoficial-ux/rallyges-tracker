@@ -360,6 +360,8 @@
   // Lo que necesita el mapa del tramo (mapa.js)
   G.datos = () => tramo && {
     tramo, pos, zonas: tramo.zonas.filter(visible), icono: iconoSrc,
+    // fuera del recorrido: el mismo aviso que la página de puntos, para pintarlo en el mapa
+    fuera: tramo.fuera ? { dist: fmt(tramo.off), flecha: brujula(undefined, true), lado: (brujula().match(/g-lado">([^<]*)/) || [])[1] || '' } : null,
     marcha: marcha !== null && Date.now() - marchaT < 15000 ? marcha : null,
     distancia: z => {
       if (!pos) return null;
