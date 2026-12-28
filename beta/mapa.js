@@ -2,6 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   let mapa = null, capas = {}, capaTramo = null, yo = null, marcas = new Map(), dibujado = '', elegido = null, seguir = false, fondo = 'calle', reloj = null;
+  try { fondo = localStorage.getItem('rallyges_fondo') || 'calle'; } catch (e) {}
 
   const estilo = document.createElement('style');
   estilo.textContent = `
@@ -12,9 +13,10 @@
     .m-cab b{flex:1;min-width:0;font-family:'Barlow Condensed',sans-serif;font-size:20px;text-transform:uppercase}
     .m-caja{position:relative;flex:1;min-height:0}
     #mLienzo{position:absolute;inset:0;background:#2b3452}
-    .m-seg{position:absolute;top:10px;right:10px;z-index:1000;display:flex}
-    #mapaTramo .m-seg button{border-radius:0;font-weight:700;font-size:13px}
-    #mapaTramo .m-seg button.on,#mapaTramo .m-bot button.on{background:var(--orange,#f2873a);border-color:var(--orange,#f2873a)}
+    #mFondo{position:absolute;top:10px;right:10px;z-index:1000;font:700 14px inherit;font-family:inherit;color:#fff;background:#1a2340;border:1px solid #3b4779;border-radius:10px;padding:9px 10px}
+    .m-claro{filter:grayscale(1) brightness(1.08) contrast(.85)}
+    .m-oscuro{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
+    #mapaTramo .m-bot button.on{background:var(--orange,#f2873a);border-color:var(--orange,#f2873a)}
     .m-bot{position:absolute;right:10px;bottom:100px;z-index:1000;display:flex;flex-direction:column;gap:8px}
     #mapaTramo .m-bot button{font-size:12px;width:76px;padding:8px 4px}
     .m-ficha{position:absolute;left:10px;right:10px;bottom:22px;z-index:1000;background:#1a2340;border-radius:14px;padding:10px 14px;display:none;align-items:center;gap:12px;color:#fff}
@@ -37,7 +39,7 @@
   caja.id = 'mapaTramo';
   caja.innerHTML = `<div class="m-cab"><button data-m="volver">← Volver</button><b id="mTitulo"></b></div>
     <div class="m-caja"><div id="mLienzo"></div>
-      <div class="m-seg"><button data-m="calle" class="on">Callejero</button><button data-m="satelite">Satélite</button></div>
+      <select id="mFondo" aria-label="Tipo de mapa"><option value="calle">Callejero</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option><option value="relieve">Relieve</option><option value="satelite">Satélite</option></select>
       <div class="m-aviso" id="mAviso"></div>
       <div class="m-bot"><button data-m="seguir">📍<br>Seguirme</button><button data-m="todo">⛶<br>Todo</button></div>
       <div class="m-ficha" id="mFicha"></div></div>
@@ -54,10 +56,12 @@
   const aviso = txt => { const a = $('mAviso'); a.textContent = txt; a.style.display = txt ? 'block' : 'none'; };
 
   function ponerFondo(cual) {
+    if (!capas[cual]) cual = 'calle';
     fondo = cual;
+    try { localStorage.setItem('rallyges_fondo', cual); } catch (e) {}
+    $('mFondo').value = cual;
     Object.values(capas).forEach(c => mapa.removeLayer(c));
     capas[cual].addTo(mapa);
-    caja.querySelectorAll('.m-seg button').forEach(b => b.classList.toggle('on', b.dataset.m === cual));
   }
 
   const verTodo = d => mapa.fitBounds(L.latLngBounds(d.tramo.track), { padding: [40, 40] });
@@ -87,8 +91,8 @@
       const nuevoTramo = dibujado.split('|')[0] !== d.tramo.id;
       dibujado = firma;
       capaTramo.clearLayers(); marcas.clear();
-      L.polyline(d.tramo.track, { color: '#000', weight: 8, opacity: .45 }).addTo(capaTramo);
-      L.polyline(d.tramo.track, { color: '#ff8a1f', weight: 5 }).addTo(capaTramo);
+      L.polyline(d.tramo.track, { color: '#fff', weight: 9, opacity: .85 }).addTo(capaTramo);
+      L.polyline(d.tramo.track, { color: '#e10600', weight: 5 }).addTo(capaTramo);
       for (const z of d.zonas) {
         const src = d.icono(z), el = document.createElement('div');
         el.style.cssText = 'width:36px;height:36px'; el.className = 'm-punto';
@@ -129,11 +133,17 @@
         // Ortofoto PNOA del IGN: libre y sin clave (detalle completo solo en España)
         capas.satelite = L.tileLayer('https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&FORMAT=image/jpeg&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}',
           { maxZoom: 20, maxNativeZoom: 19, attribution: 'PNOA © IGN España' });
+        // Claro y oscuro son el mismo callejero con un filtro (sin otro proveedor ni claves)
+        const calle = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+        capas.claro = L.tileLayer(calle, { maxZoom: 19, className: 'm-claro', attribution: '© OpenStreetMap' });
+        capas.oscuro = L.tileLayer(calle, { maxZoom: 19, className: 'm-oscuro', attribution: '© OpenStreetMap' });
+        capas.relieve = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 19, maxNativeZoom: 17, attribution: '© OpenStreetMap · © OpenTopoMap (CC-BY-SA)' });
         capaTramo = L.layerGroup().addTo(mapa);
+        new ResizeObserver(() => mapa.invalidateSize()).observe($('mLienzo'));
         mapa.on('dragstart', () => ponerSeguir(false));
         mapa.on('click', () => { elegido = null; pintar(); });
         mapa.setView(d.tramo.track[0], 13);
-        ponerFondo('calle');
+        ponerFondo(fondo);
       }
       mapa.invalidateSize();
       dibujado = ''; ponerSeguir(false);
@@ -141,6 +151,8 @@
       clearInterval(reloj); reloj = setInterval(pintar, 1000);
     } catch (e) { console.error('mapa', e); aviso('No se pudo abrir el mapa. Revisa la cobertura y vuelve a probar.'); }
   }
+
+  $('mFondo').addEventListener('change', e => { if (mapa) ponerFondo(e.target.value); });
 
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-m], #gMapaBtn');
@@ -151,7 +163,6 @@
     else if (a === 'sos') window.reportarIncidente('SOS');          // las mismas funciones (y confirmación) que la pantalla principal
     else if (a === 'averia') window.reportarIncidente('AVERIA');
     else if (a === 'mensaje') window.abrirMensaje();
-    else if (a === 'calle' || a === 'satelite') ponerFondo(a);
     else if (a === 'seguir') { ponerSeguir(!seguir); const d = window.GUIADO.datos(); if (seguir && d?.pos) mapa.setView(d.pos, Math.max(mapa.getZoom(), 16)); }
     else if (a === 'todo') { ponerSeguir(false); const d = window.GUIADO.datos(); if (d) verTodo(d); }
   });

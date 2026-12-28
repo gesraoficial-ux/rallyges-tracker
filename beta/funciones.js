@@ -48,7 +48,17 @@
     #gReloj b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
     #gReloj span{font:700 28px 'Barlow Condensed',monospace;font-variant-numeric:tabular-nums}
     #gReloj .mia{border-color:#f28739}
-    #gReloj .tarde span{color:#ff5a5a}`;
+    #gReloj .tarde span{color:#ff5a5a}
+    #mReloj{display:flex;gap:6px;padding:0 8px 6px}
+    #mReloj:empty{display:none}
+    #mReloj div{flex:1;min-width:0;background:#1a2340;border:2px solid transparent;border-radius:10px;padding:4px 6px;text-align:center;color:#fff}
+    #mReloj p{margin:0;display:flex;justify-content:center;align-items:baseline;gap:5px;text-align:center !important}
+    #mReloj p:first-child{flex-direction:column;align-items:center;gap:0}
+    #mReloj small{font-size:11px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+    #mReloj b{font-size:14px;font-variant-numeric:tabular-nums}
+    #mReloj span{font:700 24px 'Barlow Condensed',monospace;font-variant-numeric:tabular-nums}
+    #mReloj .mia{border-color:#f28739}
+    #mReloj .tarde span{color:#ff5a5a}`;
   document.head.appendChild(css);
 
   pintarLista();
@@ -62,6 +72,8 @@
 
   /* ── relojes ── */
   const caja = document.createElement('div'); caja.id = 'gReloj';
+  const cajaMapa = document.createElement('div'); cajaMapa.id = 'mReloj';
+  const poner = (h) => [caja, cajaMapa].forEach((c) => { if (c.innerHTML !== h) c.innerHTML = h; });
   let id = '', salida = null, pedida = 0;
   const hora = (t) => new Date(t).toLocaleTimeString('es-ES');
   const dos = (n) => String(n).padStart(2, '0');
@@ -71,7 +83,7 @@
   }
   const fila = (titulo, t, clase) => {
     const seg = Math.ceil((t - Date.now()) / 1000);
-    return `<div class="${clase}${seg < 0 ? ' tarde' : ''}"><p><small>${titulo}</small><b>${hora(t)}</b></p><p style="text-align:right"><small>${seg < 0 ? 'ha pasado' : 'faltan'}</small><span>${cuenta(seg)}</span></p></div>`;
+    return `<div class="${clase}${seg < 0 ? ' tarde' : ''}"><p><small>${titulo}</small><b>${hora(t)}</b></p><p style="text-align:right"><small>${seg < 0 ? 'hace' : 'faltan'}</small><span>${cuenta(seg)}</span></p></div>`;
   };
   async function pedirSalida(tramoId) {
     pedida = Date.now();
@@ -81,16 +93,17 @@
   }
   function tic() {
     const tramo = window.GUIADO?.activo && window.GUIADO.datos()?.tramo;
-    if (!tramo) { caja.innerHTML = ''; id = ''; return; }
+    if (!tramo) { poner(''); id = ''; return; }
     if (!caja.isConnected) document.getElementById('gCab').before(caja);
+    if (!cajaMapa.isConnected) document.querySelector('#mapaTramo .m-caja')?.before(cajaMapa);
     if (tramo.id !== id) { id = tramo.id; salida = lee(`rallyges_salida_${id}`); pedida = 0; }
     if (!DEMO && Date.now() - pedida > 60000) pedirSalida(id);
-    if (!salida) { caja.innerHTML = ''; return; }
+    if (!salida) { poner(''); return; }
     const t = new Date(salida).getTime();
     const yo = funciones.find((f) => llave(f.nombre) === llave(username));
     let html = fila('Salida del tramo', t, '');
     if (yo && yo.antes !== null) html += fila(`Tu salida · ${limpio(yo.nombre)}`, t - yo.antes * 60000, 'mia');
-    if (caja.innerHTML !== html) caja.innerHTML = html;
+    poner(html);
   }
   setInterval(tic, 500);
 })();
