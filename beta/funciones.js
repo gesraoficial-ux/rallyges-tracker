@@ -88,7 +88,7 @@
     const tramo = window.GUIADO?.activo && window.GUIADO.datos()?.tramo;
     if (!tramo) { poner(''); id = ''; return; }
     if (!caja.isConnected) document.getElementById('gCab').before(caja);
-    if (!cajaMapa.isConnected) document.querySelector('#mapaTramo .m-caja')?.before(cajaMapa);
+    if (!cajaMapa.isConnected) document.getElementById('mOdo')?.before(cajaMapa);
     if (tramo.id !== id) { id = tramo.id; salida = lee(`rallyges_salida_${id}`); pedida = 0; }
     if (!DEMO && Date.now() - pedida > 60000) pedirSalida(id);
     if (!salida) { poner(''); return; }

@@ -27,6 +27,11 @@
     .m-fuera strong{font:800 24px 'Barlow Condensed',sans-serif;white-space:nowrap}
     #mapaTramo .m-fuera .g-brujula{width:32px;height:32px;min-width:0;margin:0;border-width:2px}
     #mapaTramo .m-fuera svg{display:block;width:100%;height:100%}
+    .m-odo{display:none;gap:6px;padding:0 8px 6px;flex:none}
+    .m-odo.show{display:flex}
+    .m-odo div{flex:1;min-width:0;background:#1a2340;border-radius:10px;padding:2px 4px;text-align:center;color:#fff}
+    .m-odo small{display:block;font-size:11px;opacity:.75}
+    .m-odo b{font:800 26px 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
     #mAtrib{position:absolute;right:0;bottom:0;z-index:1000;display:none;background:#fffc;color:#333;font-size:10px;padding:1px 5px}
     #mLienzo{position:absolute;inset:0;background:#2b3452}
     #mFondo{position:absolute;top:10px;right:10px;z-index:1000;font:700 14px inherit;font-family:inherit;color:#fff;background:#1a2340;border:1px solid #3b4779;border-radius:10px;padding:9px 10px}
@@ -55,6 +60,7 @@
   caja.id = 'mapaTramo';
   caja.innerHTML = `<div class="m-cab"><button data-m="volver">← Volver</button><b id="mTitulo"></b></div>
     <div class="m-fuera" id="mFuera" role="alert"><div></div><div>⚠️ Fuera del tramo<small></small></div><strong></strong></div>
+    <div class="m-odo" id="mOdo"><div><small>Recorrido</small><b></b></div><div><small></small><b></b></div></div>
     <div class="m-caja"><div id="mLienzo"></div>
       <select id="mFondo" aria-label="Tipo de mapa"><option value="calle">Callejero</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option><option value="relieve">Relieve</option><option value="satelite">Satélite</option></select>
       <div class="m-aviso" id="mAviso"></div>
@@ -195,6 +201,12 @@
       const svg = yo.getElement().querySelector('svg'), punta = svg.querySelector('path'), punto = svg.querySelector('circle');
       punta.style.display = d.marcha === null ? 'none' : ''; punto.style.display = d.marcha === null ? '' : 'none';
       svg.style.transform = d.marcha === null ? '' : `rotate(${flecha}deg)`;
+    }
+    const od = $('mOdo');
+    od.classList.toggle('show', !!d.odo);
+    if (d.odo) {
+      const [a, b] = od.children;
+      a.lastChild.textContent = d.odo.hecho; b.firstChild.textContent = d.odo.etiqueta; b.lastChild.textContent = d.odo.falta;
     }
     const fu = $('mFuera');
     fu.classList.toggle('show', !!d.fuera);

@@ -360,6 +360,7 @@
   // Lo que necesita el mapa del tramo (mapa.js)
   G.datos = () => tramo && {
     tramo, pos, zonas: tramo.zonas.filter(visible), icono: iconoSrc,
+    odo: odometros(),
     // fuera del recorrido: el mismo aviso que la página de puntos, para pintarlo en el mapa
     fuera: tramo.fuera ? { dist: fmt(tramo.off), flecha: brujula(undefined, true), lado: (brujula().match(/g-lado">([^<]*)/) || [])[1] || '' } : null,
     marcha: marcha !== null && Date.now() - marchaT < 15000 ? marcha : null,
@@ -406,6 +407,16 @@
     lista.forEach((z, i) => { if (metros(p, [z.lat, z.lng]) < PASADO_M) lista.slice(0, i + 1).forEach(x => pasados.add(x.id)); });
   }
 
+  // Odómetros: solo mientras vas por el recorrido; fuera de él se ocultan
+  function odometros() {
+    if (!dentro || tramo.fuera || (enMeta && pendientesMeta().length)) return null;
+    const inv = tramo.sentido < 0;
+    const largo = tramo.fin - tramo.ini, avance = Math.min(largo, Math.max(0, prog - tramo.ini));
+    const hecho = inv ? largo - avance : avance;   // en inverso se cuenta desde la llegada
+    return { hecho: km(hecho), etiqueta: inv ? 'Hasta la salida' : 'Hasta la meta', falta: km(inv ? avance : largo - hecho) };
+  }
+  const htmlOdo = o => o ? `<div class="g-odo"><div><small>Recorrido</small><b>${o.hecho}</b></div><div><small>${o.etiqueta}</small><b>${o.falta}</b></div></div>` : '';
+
   function pintar() {
     if (!tramo) return;
     const zonas = tramo.zonas.filter(visible);
@@ -447,11 +458,7 @@
       const delante = zonas.filter(z => distA(z) >= -30);
       if (inv) delante.reverse(); else delante.sort((a, b) => distA(a) - distA(b));
       const sig = delante[0];
-      const largoTramo = tramo.fin - tramo.ini, avance = Math.min(largoTramo, Math.max(0, prog - tramo.ini));
-      const hecho = inv ? largoTramo - avance : avance;   // en inverso se cuenta desde la llegada
-      cab = (inv ? '<div class="g-inv">⇦ Sentido inverso</div>' : '') +
-        `<div class="g-odo"><div><small>Recorrido</small><b>${km(hecho)}</b></div>` +
-        `<div><small>${inv ? 'Hasta la salida' : 'Hasta la meta'}</small><b>${km(inv ? avance : largoTramo - hecho)}</b></div></div>`;
+      cab = (inv ? '<div class="g-inv">⇦ Sentido inverso</div>' : '') + htmlOdo(odometros());
       if (sig) cab += `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b>${aviso(sig)}<div class="g-fila"><div class="g-num">${fmt(Math.max(0, distA(sig)))}</div>${distA(sig) > 30 ? brujula(rumboEntre(pos, [sig.lat, sig.lng]), true) : ''}</div></div></div>`;
       else cab += '<p>No quedan puntos por delante</p>';
       lista = delante.slice(1);
