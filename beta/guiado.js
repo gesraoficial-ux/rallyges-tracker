@@ -361,6 +361,7 @@
   G.datos = () => tramo && {
     tramo, pos, zonas: tramo.zonas.filter(visible), icono: iconoSrc,
     odo: odometros(),
+    siguiente: siguiente(),
     // fuera del recorrido: el mismo aviso que la página de puntos, para pintarlo en el mapa
     fuera: tramo.fuera ? { dist: fmt(tramo.off), flecha: brujula(undefined, true), lado: (brujula().match(/g-lado">([^<]*)/) || [])[1] || '' } : null,
     marcha: marcha !== null && Date.now() - marchaT < 15000 ? marcha : null,
@@ -405,6 +406,23 @@
   function marcarPosteriores(p) {
     const lista = posteriores(tramo.zonas.filter(visible));
     lista.forEach((z, i) => { if (metros(p, [z.lat, z.lng]) < PASADO_M) lista.slice(0, i + 1).forEach(x => pasados.add(x.id)); });
+  }
+
+  // El siguiente punto, con el mismo criterio que la página de puntos (para la tira fija del mapa)
+  function siguiente() {
+    if (!pos || tramo.fuera) return null;
+    const zonas = tramo.zonas.filter(visible);
+    let z;
+    if (!dentro) {
+      const meta = tramo.haciaMeta;
+      z = (!meta && previosA(zonas).find(x => !pasados.has(x.id))) || zonas.find(x => x.tipos.includes(meta ? 'LLEGADA' : 'SALIDA'));
+    } else if (enMeta && pendientesMeta().length) z = pendientesMeta()[0];
+    else {
+      const delante = zonas.filter(x => distA(x) >= -30);
+      if (tramo.sentido < 0) delante.reverse(); else delante.sort((a, b) => distA(a) - distA(b));
+      z = delante[0];
+    }
+    return z ? z.id : null;
   }
 
   // Odómetros: solo mientras vas por el recorrido; fuera de él se ocultan

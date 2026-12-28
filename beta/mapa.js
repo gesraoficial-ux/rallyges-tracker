@@ -1,7 +1,7 @@
 /* RALLYGES · Mapa del tramo (beta): track, puntos con sus iconos y tu posición */
 (() => {
   const $ = id => document.getElementById(id);
-  let mapa = null, capas = {}, capaTramo = null, yo = null, marcas = new Map(), dibujado = '', elegido = null, seguir = false, fondo = 'calle', reloj = null;
+  let mapa = null, capas = {}, capaTramo = null, yo = null, marcas = new Map(), dibujado = '', elegido = null, elegidoT = 0, seguir = false, fondo = 'calle', reloj = null;
   try { fondo = localStorage.getItem('rallyges_fondo') || 'calle'; } catch (e) {}
 
   // Mapa orientado a la marcha: se gira la caja entera y los iconos se contragiran
@@ -157,14 +157,17 @@
   }
 
   function ficha(d) {
-    const z = d.zonas.find(x => x.id === elegido), f = $('mFicha');
+    // Sin nada pulsado se muestra el siguiente punto; un punto pulsado se queda 15 s y vuelve al siguiente
+    if (elegido && Date.now() - elegidoT > 15000) elegido = null;
+    const id = elegido || d.siguiente;
+    const z = d.zonas.find(x => x.id === id), f = $('mFicha');
     f.classList.toggle('show', !!z);
     if (!z) return;
     const src = d.icono(z), dist = d.distancia(z);
     f.innerHTML = '';
     if (src) { const i = document.createElement('img'); i.src = src; f.appendChild(i); }
     const t = document.createElement('div'); t.innerHTML = '<small></small><b></b>';
-    t.firstChild.textContent = dist ? dist.como : ''; t.lastChild.textContent = z.nombre;
+    t.firstChild.textContent = [id === d.siguiente ? 'Siguiente' : '', dist ? dist.como : ''].filter(Boolean).join(' · '); t.lastChild.textContent = z.nombre;
     const n = document.createElement('strong'); n.textContent = dist ? dist.txt : '—';
     f.append(t, n);
   }
@@ -189,7 +192,7 @@
         el.style.cssText = 'width:36px;height:36px'; el.className = 'm-punto';
         if (src) { const i = document.createElement('img'); i.src = src; i.onerror = () => i.replaceWith('📍'); el.appendChild(i); } else el.textContent = '📍';
         const m = L.marker([z.lat, z.lng], { icon: L.divIcon({ html: el, className: '', iconSize: [36, 36] }), zIndexOffset: z.tipos.some(t => t === 'SALIDA' || t === 'LLEGADA') ? 500 : 0 });
-        m.on('click', () => { elegido = z.id; pintar(); }).addTo(capaTramo);
+        m.on('click', () => { elegido = z.id; elegidoT = Date.now(); pintar(); }).addTo(capaTramo);
         marcas.set(z.id, m);
       }
       if (nuevoTramo) { elegido = null; if (!rumbo || !d.pos) verTodo(d); }
