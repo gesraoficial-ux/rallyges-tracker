@@ -407,7 +407,7 @@
   function pintar() {
     if (!tramo) return;
     const zonas = tramo.zonas.filter(visible);
-    let cab = '', lista = zonas, sinAviso = new Set();
+    let cab = '', lista = zonas, sinAviso = new Set(), ruta = false;
     if (!pos) cab = '<div class="g-num">…</div><p>Buscando GPS</p>';
     else if (!dentro) {
       const meta = tramo.haciaMeta, nombre = meta ? 'llegada' : 'salida';
@@ -415,8 +415,8 @@
       const dest = aDestino(recta), d = dest.m;
       cab = `<p>${enExtremo ? 'Estás en la ' + nombre : 'A la ' + nombre}</p><div class="g-num">${enExtremo ? '0 m' : fmt(d)}</div>` +
         (enExtremo ? '' : `<p>${dest.como}${dest.min != null ? ` · ${dest.min} min` : ''}</p>`) +
-        (enExtremo ? '' : brujula(rumboEntre(pos, meta ? tramo.meta : tramo.salida))) +
-        (carretera && !enExtremo ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta aquí</button>' : '');
+        (enExtremo ? '' : brujula(rumboEntre(pos, meta ? tramo.meta : tramo.salida)));
+      ruta = !!carretera && !enExtremo;
       lista = !enExtremo ? [] : meta ? [...zonas].reverse() : zonas;
       const idsPrevios = new Set(meta ? [] : previosA(zonas).map(z => z.id));
       if (!meta) { lista = lista.filter(z => !pasados.has(z.id)); sinAviso = idsPrevios; }
@@ -426,8 +426,8 @@
         const sig = previos[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
         cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida · ${dest.como}</small><b>${fmt(d)}</b></div></div>` +
           `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div><small>en línea recta</small></div></div>` +
-          `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>` +
-          (carretera ? '<button class="btn btn-ghost" data-accion="mapa">🗺 Ver ruta a la salida</button>' : '');
+          `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>`;
+        ruta = !!carretera;
         lista = [...previos.slice(1), ...zonas.filter(z => z.tipos.includes('SALIDA'))];
       }
     } else if (tramo.fuera) {
@@ -469,6 +469,7 @@
       ? `<li style="border:0;font-size:12px;opacity:.65;justify-content:flex-end">En línea recta${carretera ? ' (la salida, como arriba)' : ''}</li>` : '';
     $('gTitulo').textContent = tramo.nombre;
     $('gCab').innerHTML = cab;
+    $('gRutaBtn').hidden = !ruta;
     $('gLista').innerHTML = nota + filas;
     avisar(zonas);
   }
