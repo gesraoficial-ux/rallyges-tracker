@@ -746,6 +746,10 @@
   <div class="sv-sub">Último envío: <span id="saverLast">—</span></div>
   <div class="sv-hint">Toca la pantalla para volver</div>
 </div>
+<script>
+// Prueba CarPlay: con &sinsonido=1 la app no llega a abrir el audio del móvil
+if (new URLSearchParams(location.search).has('sinsonido')) window.AudioContext = window.webkitAudioContext = undefined;
+</script>
 <script src="cola.js?v=2"></script>
 <script src="placa.js?v=2"></script>
 <script src="aviso.js?v=3"></script>
