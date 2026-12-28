@@ -4,6 +4,10 @@
   let mapa = null, capas = {}, capaTramo = null, yo = null, marcas = new Map(), dibujado = '', elegido = null, seguir = false, fondo = 'calle', reloj = null;
   try { fondo = localStorage.getItem('rallyges_fondo') || 'calle'; } catch (e) {}
 
+  // Mapa orientado a la marcha: se gira la caja entera y los iconos se contragiran
+  let rumbo = false, giro = 0;
+  try { rumbo = localStorage.getItem('rallyges_rumbo') === '1'; } catch (e) {}
+
   const estilo = document.createElement('style');
   estilo.textContent = `
     #mapaTramo{position:fixed;inset:0;z-index:40;background:var(--navy,#141c36);display:none;flex-direction:column}
@@ -11,7 +15,11 @@
     #mapaTramo button{font:inherit;color:#fff;background:#1a2340;border:1px solid #3b4779;border-radius:10px;padding:10px 14px}
     .m-cab{display:flex;gap:12px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 12px 10px}
     .m-cab b{flex:1;min-width:0;font-family:'Barlow Condensed',sans-serif;font-size:20px;text-transform:uppercase}
-    .m-caja{position:relative;flex:1;min-height:0}
+    .m-caja{position:relative;flex:1;min-height:0;overflow:hidden}
+    #mLienzo.girado{transition:transform .8s linear}
+    #mLienzo.girado .m-punto{transform:rotate(var(--giro));transition:transform .8s linear}
+    #mLienzo.girado .leaflet-control-attribution{display:none}
+    #mAtrib{position:absolute;right:0;bottom:0;z-index:1000;display:none;background:#fffc;color:#333;font-size:10px;padding:1px 5px}
     #mLienzo{position:absolute;inset:0;background:#2b3452}
     #mFondo{position:absolute;top:10px;right:10px;z-index:1000;font:700 14px inherit;font-family:inherit;color:#fff;background:#1a2340;border:1px solid #3b4779;border-radius:10px;padding:9px 10px}
     .m-claro{filter:grayscale(1) brightness(1.08) contrast(.85)}
@@ -41,7 +49,8 @@
     <div class="m-caja"><div id="mLienzo"></div>
       <select id="mFondo" aria-label="Tipo de mapa"><option value="calle">Callejero</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option><option value="relieve">Relieve</option><option value="satelite">Satélite</option></select>
       <div class="m-aviso" id="mAviso"></div>
-      <div class="m-bot"><button data-m="seguir">📍<br>Seguirme</button><button data-m="todo">⛶<br>Todo</button></div>
+      <div id="mAtrib"></div>
+      <div class="m-bot"><button data-m="rumbo">🧭<br>Rumbo</button><button data-m="seguir">📍<br>Seguirme</button><button data-m="todo">⛶<br>Todo</button></div>
       <div class="m-ficha" id="mFicha"></div></div>
     <div class="m-emer"><button data-m="sos">🆘 SOS</button><button data-m="averia">⚠️ AVERÍA</button><button data-m="mensaje">✉️ Mensaje a Dirección</button></div>
     <div class="m-pie" id="mPie"></div>`;
@@ -67,6 +76,44 @@
   const verTodo = d => mapa.fitBounds(L.latLngBounds(d.tramo.track), { padding: [40, 40] });
   const ponerSeguir = v => { seguir = v; caja.querySelector('[data-m=seguir]').classList.toggle('on', v); };
 
+  // Con rumbo activo la caja es un cuadrado que sobra por todos lados (para que al girar no queden huecos)
+  // y el coche queda algo por debajo del centro, para ver más por delante
+  function colocar() {
+    const el = $('mLienzo'), c = el.parentElement;
+    let css = ['', '', '', '', '', ''];
+    if (rumbo) {
+      const x = c.clientWidth / 2, y = c.clientHeight * 0.65, lado = Math.ceil(2 * Math.hypot(x, y));
+      css = [`${x - lado / 2}px`, `${y - lado / 2}px`, `${lado}px`, `${lado}px`, 'auto', 'auto'];
+    }
+    const [l, t, w, h, r, b] = css;
+    if (el.style.width !== w || el.style.height !== h) {
+      Object.assign(el.style, { left: l, top: t, width: w, height: h, right: r, bottom: b });
+      mapa.invalidateSize({ pan: false });
+      const d = window.GUIADO.datos();
+      if (rumbo && d?.pos) mapa.setView(d.pos, mapa.getZoom(), { animate: false });
+    }
+  }
+  function ponerRumbo(v) {
+    rumbo = v;
+    try { localStorage.setItem('rallyges_rumbo', v ? '1' : '0'); } catch (e) {}
+    caja.querySelector('[data-m=rumbo]').classList.toggle('on', v);
+    const el = $('mLienzo');
+    el.classList.toggle('girado', v);
+    if (!v) { giro = 0; el.style.transform = ''; el.style.removeProperty('--giro'); }
+    // girado no se puede arrastrar (iría torcido) y el zoom va siempre sobre tu posición
+    mapa.dragging[v ? 'disable' : 'enable']();
+    mapa.options.touchZoom = mapa.options.doubleClickZoom = v ? 'center' : true;
+    $('mAtrib').style.display = v ? 'block' : 'none';
+    colocar();
+  }
+  function girar(marcha) {
+    if (!rumbo || marcha === null) return;            // parado se mantiene el último rumbo
+    giro += ((marcha - giro) % 360 + 540) % 360 - 180; // por el camino corto (359° → 1° son 2°)
+    const el = $('mLienzo');
+    el.style.transform = `rotate(${-giro}deg)`;
+    el.style.setProperty('--giro', `${giro}deg`);
+  }
+
   function ficha(d) {
     const z = d.zonas.find(x => x.id === elegido), f = $('mFicha');
     f.classList.toggle('show', !!z);
@@ -85,6 +132,8 @@
     const d = window.GUIADO.datos();
     if (!d) return cerrar();
     $('mTitulo').textContent = d.tramo.nombre;
+    colocar(); girar(d.marcha);
+    $('mAtrib').textContent = fondo === 'satelite' ? 'PNOA © IGN España' : fondo === 'relieve' ? '© OpenStreetMap · © OpenTopoMap (CC-BY-SA)' : '© OpenStreetMap';
     // track y puntos solo se redibujan si cambia el tramo o lo que se quiere ver
     const firma = d.tramo.id + '|' + d.zonas.map(z => z.id).join();
     if (firma !== dibujado) {
@@ -101,7 +150,7 @@
         m.on('click', () => { elegido = z.id; pintar(); }).addTo(capaTramo);
         marcas.set(z.id, m);
       }
-      if (nuevoTramo) { elegido = null; verTodo(d); }
+      if (nuevoTramo) { elegido = null; if (!rumbo || !d.pos) verTodo(d); }
     }
     if (d.pos) {
       if (!yo) yo = L.marker(d.pos, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: 'm-yo', iconSize: [34, 34],
@@ -145,8 +194,9 @@
         mapa.setView(d.tramo.track[0], 13);
         ponerFondo(fondo);
       }
+      dibujado = ''; ponerRumbo(rumbo); ponerSeguir(rumbo);
       mapa.invalidateSize();
-      dibujado = ''; ponerSeguir(false);
+      if (rumbo && d.pos) mapa.setView(d.pos, Math.max(mapa.getZoom(), 16), { animate: false });
       pintar();
       clearInterval(reloj); reloj = setInterval(pintar, 1000);
     } catch (e) { console.error('mapa', e); aviso('No se pudo abrir el mapa. Revisa la cobertura y vuelve a probar.'); }
@@ -163,7 +213,12 @@
     else if (a === 'sos') window.reportarIncidente('SOS');          // las mismas funciones (y confirmación) que la pantalla principal
     else if (a === 'averia') window.reportarIncidente('AVERIA');
     else if (a === 'mensaje') window.abrirMensaje();
-    else if (a === 'seguir') { ponerSeguir(!seguir); const d = window.GUIADO.datos(); if (seguir && d?.pos) mapa.setView(d.pos, Math.max(mapa.getZoom(), 16)); }
-    else if (a === 'todo') { ponerSeguir(false); const d = window.GUIADO.datos(); if (d) verTodo(d); }
+    else if (a === 'rumbo') {
+      ponerRumbo(!rumbo); ponerSeguir(rumbo);
+      const d = window.GUIADO.datos(); if (rumbo && d?.pos) mapa.setView(d.pos, Math.max(mapa.getZoom(), 16), { animate: false });
+      pintar();
+    }
+    else if (a === 'seguir') { if (rumbo) return; ponerSeguir(!seguir); const d = window.GUIADO.datos(); if (seguir && d?.pos) mapa.setView(d.pos, Math.max(mapa.getZoom(), 16)); }
+    else if (a === 'todo') { ponerRumbo(false); ponerSeguir(false); const d = window.GUIADO.datos(); if (d) verTodo(d); }
   });
 })();
