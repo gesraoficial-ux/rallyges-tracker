@@ -91,7 +91,7 @@
     try {
       const res = await fetch(`${WORKER_URL}/incidente`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: corte.signal,
-        body: JSON.stringify({ tipo: item.tipo, zonaControlId: zona, usuario: item.usuario, detalles: item.detalles + item.extra() })
+        body: JSON.stringify({ tipo: item.tipo, zonaControlId: zona, usuario: item.usuario, detalles: item.detalles + item.extra(), posicion: item.coords || undefined, eventoId })
       });
       const data = await res.json().catch(() => ({}));
       if (data.id) return 'ok';
@@ -103,7 +103,7 @@
   }
 
   const conExtra = (i) => Object.assign(i, {
-    extra: () => i.intentos > 1 ? `\n\n⏳ Sin cobertura: pulsado a las ${hora(i.pulsado)}, enviado a las ${hora(Date.now())}.${i.coords ? `\n📍 Posición al pulsar: ${i.coords}` : ''}` : ''
+    extra: () => i.intentos > 1 ? `\n\n⏳ Sin cobertura: pulsado a las ${hora(i.pulsado)}, enviado a las ${hora(Date.now())}.` : ''
   });
   cola.forEach(conExtra);
 
@@ -125,10 +125,9 @@
     enviando = false; pintar();
   }
 
-  async function enviar(tipo, detalles) {
-    const lat = document.getElementById('dispLat').textContent, lng = document.getElementById('dispLng').textContent;
-    const item = conExtra({ tipo, detalles, usuario: username, zonaControlId, pulsado: Date.now(), intentos: 1,
-      coords: /\d/.test(lat) ? `${lat},${lng}` : '' });
+  async function enviar(tipo, detalles, punto) {
+    const item = conExtra({ tipo, detalles: detalles + (punto ? punto.texto : ''), usuario: username, zonaControlId, pulsado: Date.now(), intentos: 1,
+      coords: punto ? punto.coords : '' });
     const r = await mandar(item);
     if (r !== 'red') return r;
     cola.push(item); guardar();

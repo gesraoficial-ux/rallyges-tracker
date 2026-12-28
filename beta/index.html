@@ -531,8 +531,21 @@
     if (id) { zonaControlId = id; localStorage.setItem(clave, id); }
   }
 
+  /* ── DÓNDE SE DA EL AVISO ── se fija al pulsar, no al enviar */
+  function puntoAviso() {
+    const d = window.GUIADO?.datos?.();
+    // la lectura GPS del guiado es la más reciente; la de la pantalla es la del último envío
+    const [lat, lng] = d && d.pos ? d.pos.map(v => v.toFixed(6))
+      : [document.getElementById('dispLat').textContent, document.getElementById('dispLng').textContent];
+    if (!/\d/.test(lat)) return null;
+    const sitio = d && d.odo ? `${d.tramo.nombre} · a ${d.odo.hecho} del recorrido` : d ? d.tramo.nombre : '';
+    const coords = `${lat}, ${lng}`;
+    return { coords, texto: `\n\n📍 PUNTO DEL AVISO: ${coords}${sitio ? `\n🏁 ${sitio}` : ''}\nhttps://www.google.com/maps?q=${lat},${lng}` };
+  }
+
   /* ── SOS / AVERÍA ── */
   async function reportarIncidente(tipo) {
+    const punto = puntoAviso();
     if (!confirm(tipo === 'SOS' ? '🆘 ¿Confirmas el envío de una EMERGENCIA SOS?' : '⚠️ ¿Confirmas el reporte de una AVERÍA?')) return;
 
     const tipoIncidente = tipo === 'SOS' ? 'SOS-TRACKING' : 'AVERIA-TRACKING';
@@ -540,7 +553,7 @@
       ? `‼️ EMERGENCIA SOS REGISTRADA DESDE LA APP DE TRACKING\n☎️ Teléfono de contacto: ${telefono}`
       : `⚠️ EMERGENCIA DE AVERIA REGISTRADA DESDE LA APP DE TRACKING\n☎️ Teléfono de contacto: ${telefono}`;
 
-    const r = await window.COLA.enviar(tipoIncidente, detalles);
+    const r = await window.COLA.enviar(tipoIncidente, detalles, punto);
     if (r === 'cola') return;
     if (r === 'ok') { logEvent('warn', `${tipo} reportado`); toast(tipo === 'SOS' ? '🆘 SOS enviado' : '⚠️ Avería reportada'); }
     else    { toast('Error al enviar. Inténtalo de nuevo.', true); }
@@ -568,7 +581,9 @@
     });
   }
 
+  let msgPunto = null;   // donde estabas al abrir la ventana
   function abrirMensaje() {
+    msgPunto = puntoAviso();
     pintarMensajes();
     document.getElementById('msgOverlay').classList.add('show');
   }
@@ -582,7 +597,7 @@
     btn.disabled = true;
 
     const detalles = `✉️ MENSAJE DESDE LA APP DE TRACKING\n☎️ Teléfono de contacto: ${telefono}\n\n${texto}`;
-    const r = await window.COLA.enviar('MENSAJE-TRACKING', detalles);
+    const r = await window.COLA.enviar('MENSAJE-TRACKING', detalles, msgPunto || puntoAviso());
     btn.disabled = false;
     if (r === 'cola') { ta.value = ''; document.getElementById('msgCount').textContent = '0/280'; cerrarMensaje(); toast('Sin cobertura: se enviará solo'); return; }
     if (r === 'ok') {
@@ -750,7 +765,7 @@
 // Prueba CarPlay: con &sinsonido=1 la app no llega a abrir el audio del móvil
 if (new URLSearchParams(location.search).has('sinsonido')) window.AudioContext = window.webkitAudioContext = undefined;
 </script>
-<script src="cola.js?v=2"></script>
+<script src="cola.js?v=3"></script>
 <script src="placa.js?v=2"></script>
 <script src="aviso.js?v=3"></script>
 <script src="demo-datos.js"></script>
