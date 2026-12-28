@@ -40,25 +40,18 @@
   css.textContent = `
     #funcionSel{width:100%;font:inherit;font-size:18px;padding:14px;border-radius:12px;background:#141c36;color:#fff;border:2px solid #3a4a7a;margin-bottom:8px}
     #username[hidden]{display:none}
-    #gReloj{display:flex;flex-direction:column;gap:4px;margin:0 0 8px;flex-shrink:0}
-    #gReloj:empty{display:none}
-    #gReloj div{display:flex;justify-content:space-between;align-items:center;gap:8px;background:#141c36;border:2px solid transparent;border-radius:10px;padding:5px 10px;color:#fff}
-    #gReloj p{margin:0}
-    #gReloj small{display:block;font-size:12px;opacity:.75;line-height:1.2}
-    #gReloj b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
-    #gReloj span{font:700 28px 'Barlow Condensed',monospace;font-variant-numeric:tabular-nums}
-    #gReloj .mia{border-color:#f28739}
-    #gReloj .tarde span{color:#ff5a5a}
-    #mReloj{display:flex;gap:6px;padding:0 8px 6px}
-    #mReloj:empty{display:none}
-    #mReloj div{flex:1;min-width:0;background:#1a2340;border:2px solid transparent;border-radius:10px;padding:4px 6px;text-align:center;color:#fff}
-    #mReloj p{margin:0;display:flex;justify-content:center;align-items:baseline;gap:5px;text-align:center !important}
-    #mReloj p:first-child{flex-direction:column;align-items:center;gap:0}
-    #mReloj small{font-size:11px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
-    #mReloj b{font-size:14px;font-variant-numeric:tabular-nums}
-    #mReloj span{font:700 24px 'Barlow Condensed',monospace;font-variant-numeric:tabular-nums}
-    #mReloj .mia{border-color:#f28739}
-    #mReloj .tarde span{color:#ff5a5a}`;
+    :is(#gReloj,#mReloj){display:flex;gap:6px;padding:0 8px 6px}
+    :is(#gReloj,#mReloj):empty{display:none}
+    :is(#gReloj,#mReloj) div{flex:1;min-width:0;background:#1a2340;border:2px solid transparent;border-radius:10px;padding:4px 2px;text-align:center;color:#fff}
+    :is(#gReloj,#mReloj) p{margin:0;display:flex;justify-content:center;align-items:baseline;gap:4px;text-align:center !important}
+    :is(#gReloj,#mReloj) p:first-child{flex-direction:column;align-items:center;gap:0}
+    :is(#gReloj,#mReloj) small{font-size:11px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+    :is(#gReloj,#mReloj) p:last-child small{flex:none;max-width:none}
+    :is(#gReloj,#mReloj) b{font-size:14px;font-variant-numeric:tabular-nums}
+    :is(#gReloj,#mReloj) span{font:700 22px 'Barlow Condensed',monospace;font-variant-numeric:tabular-nums}
+    :is(#gReloj,#mReloj) .mia{border-color:#f28739}
+    :is(#gReloj,#mReloj) .tarde span{color:#ff5a5a}
+    #gReloj{padding:0;margin:0;flex-shrink:0}`;
   document.head.appendChild(css);
 
   pintarLista();
@@ -79,7 +72,7 @@
   const dos = (n) => String(n).padStart(2, '0');
   function cuenta(seg) {
     const s = Math.abs(seg), dias = Math.floor(s / 86400);
-    return `${seg < 0 ? '+' : ''}${dias ? dias + ' d ' : ''}${dos(Math.floor(s / 3600) % 24)}:${dos(Math.floor(s / 60) % 60)}:${dos(s % 60)}`;
+    return `${dias ? dias + ' d ' : ''}${dos(Math.floor(s / 3600) % 24)}:${dos(Math.floor(s / 60) % 60)}:${dos(s % 60)}`;
   }
   const fila = (titulo, t, clase) => {
     const seg = Math.ceil((t - Date.now()) / 1000);
