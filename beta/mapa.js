@@ -52,7 +52,7 @@
     .m-pie{padding:9px 12px calc(9px + env(safe-area-inset-bottom));text-align:center;font-size:14px;color:var(--ok,#5fd98a)}
     .m-punto{background:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px #0008;font-size:18px}
     .m-punto img{width:30px;height:30px;object-fit:contain}
-    .m-yo svg{width:34px;height:34px;transition:transform .8s linear;filter:drop-shadow(0 1px 3px #000a)}
+    .m-yo svg{width:54px;height:54px;transition:transform .8s linear;filter:drop-shadow(0 1px 3px #000a)}
     #gMapaBtn{width:100%}`;
   document.head.appendChild(estilo);
 
@@ -195,7 +195,7 @@
       if (nuevoTramo) { elegido = null; if (!rumbo || !d.pos) verTodo(d); }
     }
     if (d.pos) {
-      if (!yo) yo = L.marker(d.pos, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: 'm-yo', iconSize: [34, 34],
+      if (!yo) yo = L.marker(d.pos, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: 'm-yo', iconSize: [54, 54],
         html: '<svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="11" fill="#1e88ff" stroke="#fff" stroke-width="3"/><path id="mPunta" d="M20 5 L30 31 L20 25 L10 31Z" fill="#1e88ff" stroke="#fff" stroke-width="2.5"/></svg>' }) }).addTo(mapa);
       if (!vista) { vista = d.pos; yo.setLatLng(d.pos); }
       const svg = yo.getElement().querySelector('svg'), punta = svg.querySelector('path'), punto = svg.querySelector('circle');
