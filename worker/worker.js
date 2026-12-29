@@ -158,14 +158,36 @@ export default {
           return json({ error: 'Faltan parámetros obligatorios' }, 400, corsHeaders);
         }
 
+        // Si la app manda el punto del aviso, se crea una ZONA DE INCIDENTE fija y el
+        // incidente se enlaza a ella (no al registro del coche, que se sigue moviendo).
+        // Si algo falla, se enlaza al coche como hasta ahora: el aviso nunca se pierde.
+        const punto = /^-?\d+(\.\d+)?,\s*-?\d+(\.\d+)?$/.test(body.posicion || '') ? body.posicion : '';
+        let zonaIncidente = '';
+        if (punto && /^rec\w{14}$/.test(body.eventoId || '')) {
+          try {
+            const zRes = await airtableRequest(env, 'POST', TABLE_ZONAS, null, { fields: {
+              [F_PUESTO]:      'ZONA DE INCIDENTE',
+              [F_LOC_GPS]:     punto,
+              [F_TRAMOS]:      [body.eventoId],
+              [F_TIPO_ZONA]:   ['SEGURIDAD'],
+              [F_ORDEN]:       0,
+              [F_DESCRIPCION]: 'ZONA DE CONTROL CREADA DESDE LA APP DE TRACKING PARA REGISTRAR UN INCIDENTE',
+            } });
+            const z = await zRes.json();
+            if (z.id) zonaIncidente = z.id;
+            else console.error('Zona de incidente no creada', JSON.stringify(z.error || z));
+          } catch (e) { console.error('Zona de incidente no creada', e); }
+        }
+
         const fields = {
-          'CÓDIGO LOCALIZACIÓN': [zonaControlId],
+          'CÓDIGO LOCALIZACIÓN': [zonaIncidente || zonaControlId],
           'DIA Y HORA':          new Date().toISOString(),
           'NÚMERO EQUIPO':       usuario,
           'QUIÉN REPORTA':       'TRACKING',
           'TIPO INCIDENTE':      tipo,
           'DETALLES SOBRE EL INCIDENTE': detalles
         };
+        if (punto) fields['fldTnmYaYxEIoDy5R'] = punto;   // coordenadas del incidente
 
         const res = await airtableRequest(env, 'POST', TABLE_INCIDENTES, null, { fields });
         const data = await res.json();
