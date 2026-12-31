@@ -206,7 +206,11 @@
   #gLista b { font-size: 19px; font-variant-numeric: tabular-nums; }
   #gHoja .sheet { max-height: 85dvh; overflow-y: auto; }
   .g-tramo { background: var(--navy); border: 2px solid var(--navy-3); color: var(--text); border-radius: 12px; padding: 16px; font: 700 20px 'Barlow Condensed', sans-serif; text-align: left; flex-shrink: 0; }
-  .g-tramo { display: flex; align-items: center; gap: 12px; }
+  .g-tramo, .g-info { display: flex; align-items: center; gap: 12px; }
+  .g-info { border: 2px dashed var(--navy-3); border-radius: 12px; padding: 10px 16px; font: 700 20px 'Barlow Condensed', sans-serif; text-align: left; flex-shrink: 0; opacity: .8; }
+  .g-info small { display: block; font-size: 15px; font-weight: 600; opacity: .7; }
+  .g-odo div.g-ch { background: #2563eb; color: #fff; }
+  .g-ch small { color: #fff; }
   .g-nom { flex: 1; min-width: 0; }
   .g-mia { flex: none; text-align: right; }
   .g-mia b { display: block; font-size: 30px; color: #f28739; font-variant-numeric: tabular-nums; }
@@ -777,8 +781,8 @@ if (new URLSearchParams(location.search).has('sinsonido')) window.AudioContext =
 <script src="placa.js?v=2"></script>
 <script src="aviso.js?v=3"></script>
 <script src="demo-datos.js"></script>
-<script src="guiado.js?v=27"></script>
+<script src="guiado.js?v=28"></script>
 <script src="funciones.js?v=4"></script>
-<script src="mapa.js?v=12"></script>
+<script src="mapa.js?v=13"></script>
 </body>
 </html>

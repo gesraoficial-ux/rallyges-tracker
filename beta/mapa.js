@@ -31,6 +31,7 @@
     .m-odo.show{display:flex}
     .m-odo div{flex:1;min-width:0;background:#1a2340;border-radius:10px;padding:2px 4px;text-align:center;color:#fff}
     .m-odo small{display:block;font-size:11px;opacity:.75}
+    .m-odo div.ch{background:#2563eb}
     .m-odo b{font:800 26px 'Barlow Condensed',sans-serif;font-variant-numeric:tabular-nums}
     #mAtrib{position:absolute;right:0;bottom:0;z-index:1000;display:none;background:#fffc;color:#333;font-size:10px;padding:1px 5px}
     #mLienzo{position:absolute;inset:0;background:#2b3452}
@@ -225,7 +226,7 @@
     od.classList.toggle('show', !!d.odo);
     if (d.odo) {
       const [a, b] = od.children;
-      a.lastChild.textContent = d.odo.hecho; b.firstChild.textContent = d.odo.etiqueta; b.lastChild.textContent = d.odo.falta;
+      a.lastChild.textContent = d.odo.hecho; b.firstChild.textContent = d.odo.etiqueta; b.lastChild.textContent = d.odo.falta; b.classList.toggle('ch', !!d.odo.ch);
     }
     const fu = $('mFuera');
     fu.classList.toggle('show', !!d.fuera);

@@ -150,8 +150,9 @@
     const ms = t.salida ? new Date(t.salida).getTime() : null;
     const linea = [varios && ms ? dia(t) : '', ms && antes === null ? reloj(ms) : '', s ? s[2] : ''].filter(Boolean).join(' · ');
     const mia = ms && antes !== null ? `<span class="g-mia"><b>${esc(reloj(ms - antes * 60000))}</b><small>1º part. ${esc(reloj(ms))}</small></span>` : '';
-    return `<button class="g-tramo" data-id="${esc(t.id)}">${s ? `<span class="g-tipo g-${s[0]}">${s[1]}</span>` : ''}` +
-      `<span class="g-nom"><b>${esc(t.nombre)}</b>${linea ? `<small>${esc(linea)}</small>` : ''}</span>${mia}</button>`;
+    const [abre, cierra] = t.sinMapa ? ['<div class="g-info">', '</div>'] : [`<button class="g-tramo" data-id="${esc(t.id)}">`, '</button>'];
+    return `${abre}${s ? `<span class="g-tipo g-${s[0]}">${s[1]}</span>` : ''}` +
+      `<span class="g-nom"><b>${esc(t.nombre)}</b>${linea ? `<small>${esc(linea)}</small>` : ''}</span>${mia}${cierra}`;
   }
 
   G.abrir = async function () {
@@ -260,11 +261,14 @@
     } else if (enMeta) {
       // el recorrido sigue tras la meta (hasta el CH): no se cierra sin haber llegado a su final
       const finTrack = t[t.length - 1];
-      if (metros(p, finTrack) < 100) tramo.alFinal = true;
+      if (metros(p, finTrack) < 100 || prog >= tramo.total - 60) tramo.alFinal = true;
       // tras la meta: si vuelve por el recorrido sigue el tramo; si se aleja, se cierra
       if (pr.off <= 40 && pr.along < tramo.fin - 100) { enMeta = false; prog = pr.along; }
-      else if (tramo.alFinal && metros(p, finTrack) > CERRAR_TRAS_META_M && !pendientesMeta().length) { G.quitar(`Tramo ${tramo.nombre} terminado`); return void G.abrir(); }   // ofrece el siguiente tramo
-      else if (pr.off <= FUERA_M) prog = pr.along;
+      else if (tramo.alFinal && metros(p, finTrack) > CERRAR_TRAS_META_M && !pendientesMeta().length) { G.quitar(`${tramo.tipo ? 'Sector' : 'Tramo'} ${tramo.nombre} terminado`); return void G.abrir(); }   // ofrece el siguiente tramo
+      else if (tramo.tipo && !tramo.alFinal && pr.off > FUERA_M) {   // mismo margen en todo el sector
+        if (!tramo.fuera && ++tramo.nFuera >= 2) { tramo.fuera = true; alarma(); }
+      }
+      else if (pr.off <= (tramo.fuera ? VUELTA_M : FUERA_M)) { tramo.fuera = false; tramo.nFuera = 0; prog = pr.along; }
     } else if (tramo.sentido < 0 && pr.along <= tramo.ini + 60 && (aSalida < EN_SALIDA_M || pr.off <= FUERA_M)) {
       volverASalida();                                        // ha llegado a la salida en inverso
     } else if (tramo.fuera ? pr.off > VUELTA_M : pr.off > FUERA_M) {
@@ -401,8 +405,14 @@
     }
   };
 
+  const esEnlace = () => tramo.tipo === 'TRAMO ENLACE';
+  // cronometrado cuyo recorrido sigue tras la meta hasta el CH
+  const conCola = () => tramo.tipo === 'TRAMO ESTÁNDAR' && tramo.total - tramo.fin > 50;
+
   /* ── pintado ── */
   const distA = z => {
+    // tras la meta, los puntos que siguen sobre el recorrido hasta el CH se miden por él
+    if (dentro && !tramo.fuera && enMeta && conCola() && z.along > tramo.fin + 1 && z.off <= APARTADO_M && z.along >= prog - 30) return z.along - prog;
     if (!dentro || tramo.fuera || (enMeta && esPosterior(z))) return metros(pos, [z.lat, z.lng]);
     // si el track acaba en la llegada, a lo que hay después se le suma el tramo desde ella
     if (tramo.sentido > 0 && esPosterior(z) && z.along <= tramo.fin + 1) return tramo.fin - prog + metros(tramo.meta, [z.lat, z.lng]);
@@ -456,13 +466,16 @@
 
   // Odómetros: solo mientras vas por el recorrido; fuera de él se ocultan
   function odometros() {
-    if (!dentro || tramo.fuera || (enMeta && pendientesMeta().length)) return null;
+    if (!dentro || tramo.fuera || (enMeta && !conCola() && pendientesMeta().length)) return null;
     const inv = tramo.sentido < 0;
+    // en enlaces, y tras la meta, lo que falta es hasta el CH (final del recorrido); el recorrido no se reinicia
+    if (!inv && (esEnlace() || (enMeta && conCola())))
+      return { hecho: km(prog - tramo.ini), etiqueta: 'A CH', falta: km(tramo.total - prog), ch: true };
     const largo = tramo.fin - tramo.ini, avance = Math.min(largo, Math.max(0, prog - tramo.ini));
     const hecho = inv ? largo - avance : avance;   // en inverso se cuenta desde la llegada
-    return { hecho: km(hecho), etiqueta: inv ? 'Hasta la salida' : 'Hasta la meta', falta: km(inv ? avance : largo - hecho) };
+    return { hecho: km(hecho), etiqueta: inv ? (esEnlace() ? 'Hasta el inicio' : 'Hasta la salida') : 'Hasta la meta', falta: km(inv ? avance : largo - hecho) };
   }
-  const htmlOdo = o => o ? `<div class="g-odo"><div><small>Recorrido</small><b>${o.hecho}</b></div><div><small>${o.etiqueta}</small><b>${o.falta}</b></div></div>` : '';
+  const htmlOdo = o => o ? `<div class="g-odo"><div><small>Recorrido</small><b>${o.hecho}</b></div><div${o.ch ? ' class="g-ch"' : ''}><small>${o.etiqueta}</small><b>${o.falta}</b></div></div>` : '';
 
   function pintar() {
     if (!tramo) return;
@@ -473,7 +486,8 @@
       const meta = tramo.haciaMeta, nombre = meta ? 'llegada' : 'salida';
       const recta = meta ? tramo.aMeta : tramo.aSalida, enExtremo = recta < EN_SALIDA_M;
       const dest = aDestino(recta), d = dest.m;
-      cab = `<p>${enExtremo ? 'Estás en la ' + nombre : 'A la ' + nombre}</p><div class="g-num">${enExtremo ? '0 m' : fmt(d)}</div>` +
+      const [estas, a] = esEnlace() ? (meta ? ['Estás en el CH', 'Al CH'] : ['Estás en el inicio', 'Al inicio']) : ['Estás en la ' + nombre, 'A la ' + nombre];
+      cab = `<p>${enExtremo ? estas : a}</p><div class="g-num">${enExtremo ? '0 m' : fmt(d)}</div>` +
         (enExtremo ? '' : `<p>${dest.como}${dest.min != null ? ` · ${dest.min} min` : ''}</p>`) +
         (enExtremo ? '' : brujula(rumboEntre(pos, meta ? tramo.meta : tramo.salida)));
       ruta = !!carretera && !enExtremo;
@@ -484,7 +498,7 @@
       const previos = meta || enExtremo ? [] : previosA(zonas).filter(z => !pasados.has(z.id));
       if (previos.length) {
         const sig = previos[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
-        cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>A la salida · ${dest.como}</small><b>${fmt(d)}</b></div></div>` +
+        cab = `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>${a} · ${dest.como}</small><b>${fmt(d)}</b></div></div>` +
           `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div><small>en línea recta</small></div></div>` +
           `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>`;
         ruta = !!carretera;
@@ -495,14 +509,14 @@
       lista = [];
     } else if (enMeta && pendientesMeta().length) {
       const pend = pendientesMeta(), sig = pend[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
-      cab = '<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>Llegada superada</small><b>🏁</b></div></div>' +
+      cab = (conCola() ? htmlOdo(odometros()) : `<div class="g-odo"><div style="grid-column:1/-1;flex:1"><small>${esEnlace() ? 'Fin del enlace' : 'Llegada superada'}</small><b>🏁</b></div></div>`) +
         `<div class="g-sig">${icono(sig)}<div><small>Siguiente</small><b>${esc(sig.nombre)}</b><div class="g-fila"><div class="g-num">${fmt(dSig)}</div>${dSig > 30 ? brujula(rumboEntre(pos, p), true) : ''}</div></div></div>` +
         `<button class="btn btn-ghost" data-accion="saltar" data-id="${esc(sig.id)}">Saltar ⏭</button>`;
       lista = pend.slice(1);
       sinAviso = new Set(pend.map(z => z.id));
     } else {
       const inv = tramo.sentido < 0;
-      const delante = zonas.filter(z => distA(z) >= -30);
+      const delante = zonas.filter(z => distA(z) >= -30 && !(enMeta && pasados.has(z.id)));
       if (inv) delante.reverse(); else delante.sort((a, b) => distA(a) - distA(b));
       const sig = delante[0];
       cab = (inv ? '<div class="g-inv">⇦ Sentido inverso</div>' : '') + htmlOdo(odometros());
