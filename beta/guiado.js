@@ -128,6 +128,19 @@
   const APARTADO_M = 50;   // puntos a más distancia del track llevan aviso
   const aviso = z => z.off > APARTADO_M ? `<small class="g-apart">a ${fmt(z.off)} del recorrido</small>` : '';
   const panel = () => $('guiado');
+  // Símbolo según el tipo de sector y hora de salida (si el Worker las envía)
+  const SIMBOLOS = { 'TRAMO ESTÁNDAR': ['crono', '⏱', 'Cronometrado'], 'TRAMO ENLACE': ['enlace', '➜', 'Enlace'],
+    'PARQUE DE TRABAJO': ['parada', '🔧', 'Asistencia'], 'PARQUE CERRADO': ['parada', 'P', 'Parque cerrado'], 'REAGRUPAMIENTO': ['parada', '⏸', 'Reagrupamiento'] };
+  const enMadrid = (iso, o) => new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', ...o }).format(new Date(iso));
+  function botonTramo(t, todos) {
+    const dia = x => x.salida ? enMadrid(x.salida, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+    const varios = new Set(todos.filter(x => x.salida).map(dia)).size > 1;   // rally de más de un día
+    const s = SIMBOLOS[t.tipo];
+    const linea = [t.salida ? (varios ? dia(t) + ' · ' : '') + enMadrid(t.salida, { hour: '2-digit', minute: '2-digit' }) : '', s ? s[2] : ''].filter(Boolean).join(' · ');
+    return `<button class="g-tramo" data-id="${esc(t.id)}">${s ? `<span class="g-tipo g-${s[0]}">${s[1]}</span>` : ''}` +
+      `<span><b>${esc(t.nombre)}</b>${linea ? `<small>${esc(linea)}</small>` : ''}</span></button>`;
+  }
+
   G.abrir = async function () {
     const n = ++eligiendo;
     abrirHoja('<h2>¿A qué tramo vas?</h2><p>Cargando tramos…</p>');
@@ -135,7 +148,7 @@
       const { tramos } = await api(`/tramos?evento=${encodeURIComponent(eventoId)}`);
       if (n !== eligiendo) return;
       abrirHoja('<h2>¿A qué tramo vas?</h2>' + (tramos.length ? tramos.map(t =>
-        `<button class="g-tramo" data-id="${esc(t.id)}"><b>${esc(t.nombre)}</b></button>`).join('') : '<p>No hay tramos con recorrido cargado.</p>') +
+        botonTramo(t, tramos)).join('') : '<p>No hay tramos con recorrido cargado.</p>') +
         (tramo ? '<button class="btn btn-ghost" data-accion="quitar">Solo enviar posición</button>' : ''));
     } catch (e) {
       if (n === eligiendo && !errorDePin(e, G.abrir)) abrirHoja(`<h2>Sin conexión con el guiado</h2><p>${esc(e.message)}. El envío de tu posición no se ve afectado.</p>`);
