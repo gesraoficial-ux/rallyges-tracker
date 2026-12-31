@@ -252,8 +252,6 @@
       // ¿viene por la llegada?
       if (aSalida < EN_SALIDA_M) tramo.porMeta = false;
       else if (aMeta < 150) tramo.porMeta = true;
-      const haciaMeta = aMeta < aSalida;                      // el extremo que le queda más cerca
-      if (haciaMeta !== tramo.haciaMeta) { tramo.haciaMeta = haciaMeta; carretera = null; carreteraP = null; }
       if (pr.off < 60 && pr.along > tramo.ini + 60 && pr.along < tramo.fin - 30) {
         dentro = true; prog = tramo.extremo = pr.along;
         if (tramo.porMeta && pr.along > tramo.fin - 400) tramo.sentido = -1;   // inverso desde el primer momento
