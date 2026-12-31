@@ -132,13 +132,26 @@
   const SIMBOLOS = { 'TRAMO ESTÁNDAR': ['crono', '⏱', 'Cronometrado'], 'TRAMO ENLACE': ['enlace', '➜', 'Enlace'],
     'PARQUE DE TRABAJO': ['parada', '🔧', 'Asistencia'], 'PARQUE CERRADO': ['parada', 'P', 'Parque cerrado'], 'REAGRUPAMIENTO': ['parada', '⏸', 'Reagrupamiento'] };
   const enMadrid = (iso, o) => new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', ...o }).format(new Date(iso));
+  // Minutos antes de la función elegida al entrar (null si no es de la caravana)
+  function misMinutos() {
+    const llave = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
+    try {
+      const yo = (JSON.parse(localStorage.getItem('rallyges_funciones')) || []).find(f => llave(f.nombre) === llave(username));
+      return yo && yo.antes !== null ? Number(yo.antes) : null;
+    } catch (e) { return null; }
+  }
   function botonTramo(t, todos) {
     const dia = x => x.salida ? enMadrid(x.salida, { weekday: 'short', day: 'numeric', month: 'short' }) : '';
     const varios = new Set(todos.filter(x => x.salida).map(dia)).size > 1;   // rally de más de un día
     const s = SIMBOLOS[t.tipo];
-    const linea = [t.salida ? (varios ? dia(t) + ' · ' : '') + enMadrid(t.salida, { hour: '2-digit', minute: '2-digit' }) : '', s ? s[2] : ''].filter(Boolean).join(' · ');
+    // Con función de caravana se muestra su hora (minutos antes del primer participante)
+    const antes = misMinutos();
+    const reloj = ms => enMadrid(ms, { hour: '2-digit', minute: '2-digit' });
+    const ms = t.salida ? new Date(t.salida).getTime() : null;
+    const linea = [varios && ms ? dia(t) : '', ms && antes === null ? reloj(ms) : '', s ? s[2] : ''].filter(Boolean).join(' · ');
+    const mia = ms && antes !== null ? `<span class="g-mia"><b>${esc(reloj(ms - antes * 60000))}</b><small>1º part. ${esc(reloj(ms))}</small></span>` : '';
     return `<button class="g-tramo" data-id="${esc(t.id)}">${s ? `<span class="g-tipo g-${s[0]}">${s[1]}</span>` : ''}` +
-      `<span><b>${esc(t.nombre)}</b>${linea ? `<small>${esc(linea)}</small>` : ''}</span></button>`;
+      `<span class="g-nom"><b>${esc(t.nombre)}</b>${linea ? `<small>${esc(linea)}</small>` : ''}</span>${mia}</button>`;
   }
 
   G.abrir = async function () {
