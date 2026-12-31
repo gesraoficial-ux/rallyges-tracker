@@ -172,6 +172,20 @@
     f.append(t, n);
   }
 
+  // Divide el track en [puntos, ¿cronometrado?] según el tipo de sector
+  function partes(t) {
+    if (t.tipo === 'TRAMO ENLACE') return [[t.track, false]];
+    if (t.tipo !== 'TRAMO ESTÁNDAR') return [[t.track, true]];   // sin tipo: como siempre
+    const en = s => {
+      let i = 1; while (i < t.track.length - 1 && t.acum[i] < s) i++;
+      const a = t.track[i - 1], b = t.track[i], u = Math.min(1, Math.max(0, (s - t.acum[i - 1]) / (t.acum[i] - t.acum[i - 1] || 1)));
+      return [a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1])];
+    };
+    const trozo = (x, y) => [en(x), ...t.track.filter((_, i) => t.acum[i] > x && t.acum[i] < y), en(y)];
+    return [[0, t.ini, false], [t.ini, t.fin, true], [t.fin, t.total, false]]
+      .filter(([x, y]) => y - x > 1).map(([x, y, crono]) => [trozo(x, y), crono]);
+  }
+
   function pintar() {
     if (!caja.classList.contains('show') || !mapa) return;
     const d = window.GUIADO.datos();
@@ -186,7 +200,9 @@
       dibujado = firma;
       capaTramo.clearLayers(); marcas.clear();
       L.polyline(d.tramo.track, { color: '#fff', weight: 9, opacity: .85 }).addTo(capaTramo);
-      L.polyline(d.tramo.track, { color: '#e10600', weight: 5 }).addTo(capaTramo);
+      // rojo solo lo cronometrado (salida → meta); enlaces y resto, azul discontinuo
+      for (const [linea, crono] of partes(d.tramo))
+        L.polyline(linea, crono ? { color: '#e10600', weight: 5 } : { color: '#2563eb', weight: 5, dashArray: '10 9', lineCap: 'butt' }).addTo(capaTramo);
       for (const z of d.zonas) {
         const src = d.icono(z), el = document.createElement('div');
         el.style.cssText = 'width:36px;height:36px'; el.className = 'm-punto';

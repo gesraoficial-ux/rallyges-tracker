@@ -258,9 +258,12 @@
         if (tramo.porMeta && pr.along > tramo.fin - 400) tramo.sentido = -1;   // inverso desde el primer momento
       }
     } else if (enMeta) {
+      // el recorrido sigue tras la meta (hasta el CH): no se cierra sin haber llegado a su final
+      const finTrack = t[t.length - 1];
+      if (metros(p, finTrack) < 100) tramo.alFinal = true;
       // tras la meta: si vuelve por el recorrido sigue el tramo; si se aleja, se cierra
       if (pr.off <= 40 && pr.along < tramo.fin - 100) { enMeta = false; prog = pr.along; }
-      else if (aMeta > CERRAR_TRAS_META_M && !pendientesMeta().length) { G.quitar(`Tramo ${tramo.nombre} terminado`); return void G.abrir(); }   // ofrece el siguiente tramo
+      else if (tramo.alFinal && metros(p, finTrack) > CERRAR_TRAS_META_M && !pendientesMeta().length) { G.quitar(`Tramo ${tramo.nombre} terminado`); return void G.abrir(); }   // ofrece el siguiente tramo
       else if (pr.off <= FUERA_M) prog = pr.along;
     } else if (tramo.sentido < 0 && pr.along <= tramo.ini + 60 && (aSalida < EN_SALIDA_M || pr.off <= FUERA_M)) {
       volverASalida();                                        // ha llegado a la salida en inverso
@@ -444,7 +447,7 @@
       z = (!meta && previosA(zonas).find(x => !pasados.has(x.id))) || zonas.find(x => x.tipos.includes(meta ? 'LLEGADA' : 'SALIDA'));
     } else if (enMeta && pendientesMeta().length) z = pendientesMeta()[0];
     else {
-      const delante = zonas.filter(x => distA(x) >= -30);
+      const delante = zonas.filter(x => distA(x) >= -30 && !(enMeta && pasados.has(x.id)));   // tras la meta, lo ya pasado no vuelve
       if (tramo.sentido < 0) delante.reverse(); else delante.sort((a, b) => distA(a) - distA(b));
       z = delante[0];
     }
