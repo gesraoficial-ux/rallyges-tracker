@@ -73,7 +73,7 @@
     const punto = tipo => zonas.filter(z => z.tipos.includes(tipo)).sort((a, b) => a.off - b.off)[0];
     const s = punto('SALIDA'), l = punto('LLEGADA');
     const ini = s ? s.along : 0, fin = l && l.along > ini ? l.along : total;
-    return { ...d, acum, total, zonas, ini, fin, sentido: 1, porMeta: false, haciaMeta: false, extremo: null, nGiro: 0, nFuera: 0, fuera: false, off: 0,
+    return { ...d, acum, total, zonas, ini, fin, sentido: 1, porMeta: false, haciaMeta: false, extremo: null, nGiro: 0, nFuera: 0, fuera: false, callado: false, off: 0,
       salida: s ? [s.lat, s.lng] : t[0], meta: l ? [l.lat, l.lng] : t[t.length - 1] };
   }
 
@@ -276,6 +276,7 @@
       tramo.fuera = false; tramo.nFuera = 0; prog = pr.along;
       sentido(pr.along);
     }
+    if (!tramo.fuera) tramo.callado = false;   // de vuelta en el recorrido: el próximo desvío avisa otra vez
     if (dentro && !tramo.fuera && tramo.sentido > 0 && prog >= tramo.fin - 60) enMeta = true;
     tramo.aMeta = aMeta;
     if (!dentro) marcarPrevios(p);
@@ -293,7 +294,7 @@
   }
   function volverASalida() {
     dentro = false; prog = null; avisados = new Set();
-    Object.assign(tramo, { sentido: 1, porMeta: false, extremo: null, nGiro: 0, nFuera: 0, fuera: false });
+    Object.assign(tramo, { sentido: 1, porMeta: false, extremo: null, nGiro: 0, nFuera: 0, fuera: false, callado: false });
   }
 
   /* ── pitido al salirse del recorrido ── */
@@ -394,7 +395,7 @@
     odo: odometros(),
     siguiente: siguiente(),
     // fuera del recorrido: el mismo aviso que la página de puntos, para pintarlo en el mapa
-    fuera: tramo.fuera ? { dist: fmt(tramo.off), flecha: brujula(undefined, true), lado: (brujula().match(/g-lado">([^<]*)/) || [])[1] || '' } : null,
+    fuera: tramo.fuera && !tramo.callado ? { dist: fmt(tramo.off), flecha: brujula(undefined, true), lado: (brujula().match(/g-lado">([^<]*)/) || [])[1] || '' } : null,
     marcha: marcha !== null && Date.now() - marchaT < 15000 ? marcha : null,
     distancia: z => {
       if (!pos) return null;
@@ -503,7 +504,8 @@
         lista = [...previos.slice(1), ...zonas.filter(z => z.tipos.includes('SALIDA'))];
       }
     } else if (tramo.fuera) {
-      cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p>${brujula()}</div>`;
+      cab = `<div class="g-fuera"><b>⚠️ Fuera del tramo</b><p>Para retomar el recorrido</p><div class="g-num">${fmt(tramo.off)}</div><p>en línea recta</p>${brujula()}<button class="g-callar" data-accion="callar">🔕 Silenciar aviso</button></div>`;
+      if (tramo.callado) cab = `<div class="g-callado">🔕 Aviso silenciado · a ${fmt(tramo.off)} del recorrido${brujula(undefined, true)}</div>`;
       lista = [];
     } else if (enMeta && pendientesMeta().length) {
       const pend = pendientesMeta(), sig = pend[0], p = [sig.lat, sig.lng], dSig = metros(pos, p);
@@ -570,6 +572,7 @@
     else if (a === 'pin') { prepararAudio(); enviarPin(); }
     else if (a === 'quitar') G.quitar();
     else if (a === 'filtro') filtro();
+    else if (a === 'callar') { tramo.callado = true; pintar(); }
     else if (a === 'saltar') { pasados.add(b.dataset.id); pintar(); }   // solo puntos previos
     else if (a === 'mapa' && pos) abrirHoja(`<h2>Ruta a la ${tramo.haciaMeta ? 'llegada' : 'salida'}</h2><img class="g-mapa" alt="Mapa de la ruta" src="${URL_GUIADO}/mapa?de=${pos[1].toFixed(5)},${pos[0].toFixed(5)}&a=${destino()[1].toFixed(5)},${destino()[0].toFixed(5)}">`);
   }));

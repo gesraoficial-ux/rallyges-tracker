@@ -27,6 +27,7 @@
     .m-fuera strong{font:800 24px 'Barlow Condensed',sans-serif;white-space:nowrap}
     #mapaTramo .m-fuera .g-brujula{width:32px;height:32px;min-width:0;margin:0;border-width:2px}
     #mapaTramo .m-fuera svg{display:block;width:100%;height:100%}
+    #mapaTramo .m-fuera .g-callar{flex:none;width:auto;margin:0;padding:6px 10px;font-size:20px}
     .m-odo{display:none;gap:6px;padding:0 8px 6px;flex:none}
     .m-odo.show{display:flex}
     .m-odo div{flex:1;min-width:0;background:#1a2340;border-radius:10px;padding:2px 4px;text-align:center;color:#fff}
@@ -60,7 +61,7 @@
   const caja = document.createElement('div');
   caja.id = 'mapaTramo';
   caja.innerHTML = `<div class="m-cab"><button data-m="volver">← Volver</button><b id="mTitulo"></b></div>
-    <div class="m-fuera" id="mFuera" role="alert"><div></div><div>⚠️ Fuera del tramo<small></small></div><strong></strong></div>
+    <div class="m-fuera" id="mFuera" role="alert"><div></div><div>⚠️ Fuera del tramo<small></small></div><strong></strong><button class="g-callar" data-accion="callar" aria-label="Silenciar aviso">🔕</button></div>
     <div class="m-odo" id="mOdo"><div><small>Recorrido</small><b></b></div><div><small></small><b></b></div></div>
     <div class="m-caja"><div id="mLienzo"></div>
       <select id="mFondo" aria-label="Tipo de mapa"><option value="calle">Callejero</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option><option value="relieve">Relieve</option><option value="satelite">Satélite</option></select>
