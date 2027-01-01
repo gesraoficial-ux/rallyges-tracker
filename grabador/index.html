@@ -65,7 +65,8 @@ button.on2{outline:3px solid #fbbf24}
  <div class="g3" id="marks"></div>
  <div class="muted" id="rbT">SOLO ROADBOOK (viñeta, no es zona)</div>
  <div class="g3" id="rb"></div>
- <button class="ghost" id="bUndo">Deshacer última marca</button>
+ <div class="g2"><button class="ghost" id="bUndo">Deshacer última marca</button><button class="ghost" id="bCut" style="border-color:#fbbf24;color:#fbbf24">✂ Recortar desde aquí</button></div>
+ <button class="ghost" id="bUncut" style="display:none">↩ Deshacer el recorte</button>
  <div class="g2"><button class="ghost" id="bPause">Pausa</button><button id="bEnd" style="background:#dc2626">Terminar</button></div>
  <div class="muted" style="font-size:14px">PUNTOS MARCADOS (el último arriba)</div>
  <div id="recList"></div>
@@ -154,12 +155,31 @@ function screen1(){const solo=R.mode==='solo';$('#s1').classList.toggle('solo',s
  $('#marks').innerHTML=list.map(([t,c])=>`<button data-t="${t}" style="background:${c}">${t}</button>`).join('')+(solo?'':'<button id="bOtro" style="background:#f8fafc;color:#0f172a">OTRO…</button>');
  $('#marks').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>mark(b.dataset.t));
  if(!solo)$('#bOtro').onclick=()=>{const p=here();if(p)pickType(t=>mark(t,p))};
- $('#km').textContent=$('#svKm').textContent=kms(total());$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO';$('#rname').textContent=R.ev||'';warn('');show('s1');if(lmap)lmap.invalidateSize();recList()}
+ $('#km').textContent=$('#svKm').textContent=kms(total());$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO';$('#rname').textContent=R.ev||'';warn('');bak=null;$('#bUncut').style.display='none';show('s1');if(lmap)lmap.invalidateSize();recList()}
 $('#rb').innerHTML=RB.map(t=>`<button data-t="${t}" style="background:${t==='PELIGRO'?'#fbbf24;color:#111':'#475569'}">${t}</button>`).join('');
 $('#rb').querySelectorAll('button').forEach(b=>b.onclick=()=>mark(b.dataset.t));
 function here(){if(!last||Date.now()-lastAt>8000){toast('Sin posición GPS: no se ha marcado',true);return null}return{p:last,m:Math.round(total()),t:Date.now()}}
 function mark(type,at){const h=at||here();if(!h)return;R.marks.push({...h,type,note:''});save();recList();toast('✓ '+type+' · km '+kms(h.m))}
 $('#quick').onclick=()=>mark(UN);
+
+/* recortar: vuelve a la pasada anterior por donde estás ahora y borra lo grabado después */
+let bak=null;
+function cutPoint(p){const all=R.segs.flatMap((s,i)=>s.map((x,j)=>({i,j,d:dist(x,p)}))),runs=[];let run=null;
+ all.forEach((x,k)=>{if(x.d<=25){if(!run)runs.push(run=[]);run.push({...x,k})}else if(x.d>60)run=null});
+ if(!runs.length)return null;let c=runs[runs.length-1];if(runs.length>1&&c[c.length-1].k>=all.length-3)c=runs[runs.length-2];
+ return c.reduce((a,b)=>b.d<a.d?b:a)}
+const snap=()=>JSON.parse(JSON.stringify({segs:R.segs,marks:R.marks}));
+$('#bCut').onclick=()=>{const h=here();if(!h)return;const c=cutPoint(h.p);
+ if(!c)return toast('No has grabado por aquí: acércate al recorrido',true);
+ const segs=R.segs.slice(0,c.i+1).map((s,i)=>i===c.i?s.slice(0,c.j+1):s),antes=total(),todo=R.segs;
+ R.segs=segs;const km=total();R.segs=todo;
+ const fuera=R.marks.filter(m=>m.m>km+10).length;
+ if(antes-km<20&&!fuera)return toast('No hay nada que recortar',true);
+ if(!confirm('Recortar en el km '+kms(km)+'.\nSe borran '+kms(antes-km)+' km de recorrido y '+fuera+' punto(s).'))return;
+ if(!R.segs[c.i])return;bak=snap();R.segs=segs;R.marks=R.marks.filter(m=>m.m<=km+10);R.t=Date.now();
+ state='rec';$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO';$('#bUncut').style.display='';
+ $('#km').textContent=$('#svKm').textContent=kms(total());save();recList();toast('✂ Recortado en km '+kms(km))};
+$('#bUncut').onclick=()=>{if(!bak||!confirm('¿Recuperar lo que había antes del recorte? Se pierde lo grabado después.'))return;R.segs=bak.segs;R.marks=bak.marks;R.segs.push([]);R.t=Date.now();bak=null;$('#bUncut').style.display='none';$('#km').textContent=$('#svKm').textContent=kms(total());save();recList()};
 $('#bUndo').onclick=()=>{const m=R.marks[R.marks.length-1];if(!m)return toast('No hay marcas',true);if(confirm('¿Quitar la marca '+m.type+' (km '+kms(m.m)+')?')){R.marks.pop();save();recList()}};
 $('#bRec').onclick=()=>{for(const [i,t] of [['#ev','del rally'],['#sec','del sector']])if(!$(i).value.trim()){toast('Escribe el nombre '+t,true);$(i).focus();return}R={id:Date.now(),ev:$('#ev').value.trim(),sec:$('#sec').value.trim(),mode,segs:[[]],marks:[],t:Date.now()};state='rec';requestWake();screen1();save()};
 $('#bPause').onclick=()=>{if(state==='rec'){state='pause';$('#bPause').textContent='▶ Reanudar';$('#svState').textContent='⏸ EN PAUSA'}else{state='rec';R.segs.push([]);R.t=Date.now();$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO'}save()};
