@@ -196,7 +196,7 @@ function pickEv(){const e=EVS.find(x=>x.id===$('#evS').value);$('#ev').hidden=!!
  const s=$('#secS');s.hidden=!e||!e.sectores.length;if(s.hidden){$('#sec').hidden=false;$('#sec').value='';s.innerHTML='';return}
  s.innerHTML=e.sectores.map(x=>opt(x.id,x.nombre)).join('')+opt('','Otro (escribir)');pickSec()}
 function useEvents(l){EVS=l;if(!l.length){$('#evS').hidden=true;$('#secS').hidden=true;$('#ev').hidden=$('#sec').hidden=false;return}
- $('#evS').hidden=false;$('#evS').innerHTML=l.map(e=>opt(e.id,e.nombre)).join('')+opt('','Otro (escribir)');pickEv()}
+ $('#evS').hidden=false;$('#evS').innerHTML=l.map(e=>opt(e.id,e.nombre)).join('')+opt('','Rally sin crear (escribir)');pickEv()}
 $('#evS').onchange=pickEv;$('#secS').onchange=pickSec;
 (async()=>{try{const c=JSON.parse(localStorage.getItem(CK));if(c&&c.length)useEvents(c)}catch(e){}
  try{const r=await fetch(URL_G+'/activos');if(!r.ok)throw 0;const d=await r.json();if(state==='idle'){useEvents(d.eventos);$('#netInfo').textContent=d.eventos.length?'':'No hay eventos activos en RALLYGES: escríbelo a mano.'}try{localStorage.setItem(CK,JSON.stringify(d.eventos))}catch(e){}}
