@@ -42,8 +42,9 @@ button.on2{outline:3px solid #fbbf24}
 <section id="s0" class="on">
  <div style="font-size:13px;letter-spacing:2px;color:#fbbf24;font-weight:800">RALLYGES RECORDER</div>
  <h1>Nuevo recorrido</h1>
- <label>Evento<input type="text" id="ev" autocomplete="off"></label>
- <label>Sector<input type="text" id="sec" placeholder="TC 1 · nombre" autocomplete="off"></label>
+ <label>Evento<select id="evS" hidden></select><input type="text" id="ev" autocomplete="off"></label>
+ <label>Sector<select id="secS" hidden></select><input type="text" id="sec" placeholder="TC 1 · nombre" autocomplete="off"></label>
+ <div class="muted" id="netInfo"></div>
  <div class="muted" style="font-size:14px">¿Cómo vas a grabar?</div>
  <div class="g2"><button class="ghost" id="mSolo">Solo</button><button class="ghost" id="mCo">Con copiloto</button></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
@@ -143,7 +144,7 @@ function here(){if(!last||Date.now()-lastAt>8000){toast('Sin posición GPS: no s
 function mark(type,at){const h=at||here();if(!h)return;R.marks.push({...h,type,note:''});save();toast('✓ '+type+' · km '+kms(h.m))}
 $('#quick').onclick=()=>mark(UN);
 $('#bUndo').onclick=()=>{const m=R.marks[R.marks.length-1];if(!m)return toast('No hay marcas',true);if(confirm('¿Quitar la marca '+m.type+' (km '+kms(m.m)+')?')){R.marks.pop();save()}};
-$('#bRec').onclick=()=>{R={id:Date.now(),ev:$('#ev').value.trim(),sec:$('#sec').value.trim(),mode,segs:[[]],marks:[],t:Date.now()};state='rec';requestWake();screen1();save()};
+$('#bRec').onclick=()=>{R={id:Date.now(),ev:$('#ev').value.trim(),sec:$('#sec').value.trim(),evId:$('#evS').value.startsWith('rec')?$('#evS').value:'',secId:$('#secS').value.startsWith('rec')?$('#secS').value:'',mode,segs:[[]],marks:[],t:Date.now()};state='rec';requestWake();screen1();save()};
 $('#bPause').onclick=()=>{if(state==='rec'){state='pause';$('#bPause').textContent='▶ Reanudar';$('#svState').textContent='⏸ EN PAUSA'}else{state='rec';R.segs.push([]);R.t=Date.now();$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO'}save()};
 $('#bEnd').onclick=()=>{if(confirm('¿Terminar la grabación?'))review()};
 $('#bDark').onclick=()=>$('#saver').style.display='flex';
@@ -185,6 +186,21 @@ async function exportKml(only){if(R.segs.flat().length<2)return toast('No hay re
  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove()}
 $('#bKml').onclick=()=>exportKml(false);$('#bKmlZ').onclick=()=>exportKml(true);
+
+/* eventos activos de RALLYGES (se guarda copia para cuando no haya cobertura) */
+const URL_G='https://rallyges-grabador.avacac.workers.dev', CK='rec_activos';
+let EVS=[];
+const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
+function pickSec(){const s=$('#secS'),otro=s.value==='';$('#sec').hidden=!otro;$('#sec').value=otro?'':s.options[s.selectedIndex].text}
+function pickEv(){const e=EVS.find(x=>x.id===$('#evS').value);$('#ev').hidden=!!e;$('#ev').value=e?e.nombre:'';
+ const s=$('#secS');s.hidden=!e||!e.sectores.length;if(s.hidden){$('#sec').hidden=false;$('#sec').value='';s.innerHTML='';return}
+ s.innerHTML=e.sectores.map(x=>opt(x.id,x.nombre)).join('')+opt('','Otro (escribir)');pickSec()}
+function useEvents(l){EVS=l;if(!l.length){$('#evS').hidden=true;$('#secS').hidden=true;$('#ev').hidden=$('#sec').hidden=false;return}
+ $('#evS').hidden=false;$('#evS').innerHTML=l.map(e=>opt(e.id,e.nombre)).join('')+opt('','Otro (escribir)');pickEv()}
+$('#evS').onchange=pickEv;$('#secS').onchange=pickSec;
+(async()=>{try{const c=JSON.parse(localStorage.getItem(CK));if(c&&c.length)useEvents(c)}catch(e){}
+ try{const r=await fetch(URL_G+'/activos');if(!r.ok)throw 0;const d=await r.json();if(state==='idle'){useEvents(d.eventos);$('#netInfo').textContent=d.eventos.length?'':'No hay eventos activos en RALLYGES: escríbelo a mano.'}try{localStorage.setItem(CK,JSON.stringify(d.eventos))}catch(e){}}
+ catch(e){$('#netInfo').textContent=EVS.length?'Sin conexión: lista de la última vez.':'No puedo leer los eventos: escríbelos a mano.'}})();
 
 /* inicio */
 function list(){const L_=load();$('#saved').innerHTML=L_.length?'<div class="muted" style="margin:6px 0">Guardados en este móvil</div>'+L_.map((r,i)=>`<div class="row" style="margin-bottom:8px"><button class="ghost" data-o="${i}" style="flex:1">${esc(r.sec||r.ev||'Recorrido')} · ${new Date(r.id).toLocaleDateString('es-ES')}</button><button class="ghost" data-x="${i}" style="padding:0 12px">Borrar</button></div>`).join(''):'';
