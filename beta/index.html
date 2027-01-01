@@ -155,8 +155,8 @@
   #saver .sv-sub { font-size: 16px; }
   #saver .sv-hint { font-size: 14px; margin-top: 18px; color: #2c2c2c; }
   .btn-control.wide { grid-column: 1 / -1; }
-  .toast { position: fixed; left: 16px; right: 16px; bottom: calc(18px + env(safe-area-inset-bottom)); max-width: 400px; margin: 0 auto; background: var(--ok); color: #05260f; padding: 16px 18px; border-radius: 14px; font-weight: 700; font-size: 17px; text-align: center; z-index: 60; opacity: 0; transform: translateY(16px); transition: all .25s; pointer-events: none; }
-  .toast.show { opacity: 1; transform: none; }
+  .toast { position: fixed; left: 16px; right: 16px; bottom: 30%; visibility: hidden; max-width: 400px; margin: 0 auto; background: var(--ok); color: #05260f; padding: 16px 18px; border-radius: 14px; font-weight: 700; font-size: 17px; text-align: center; z-index: 60; opacity: 0; transform: translateY(16px); transition: all .25s; pointer-events: none; }
+  .toast.show { opacity: 1; transform: none; visibility: visible; }
   .toast.err { background: var(--err); color: #fff; }
 
   /* ── evento cerrado ── */
