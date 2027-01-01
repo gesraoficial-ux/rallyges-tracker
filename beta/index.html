@@ -35,7 +35,7 @@
 
   /* ── pantallas ── */
   .screen { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; padding: 22px 18px 28px; gap: 18px; }
-  #login { justify-content: center; gap: 26px; }
+  #login { justify-content: flex-start; gap: 10px; padding-top: 12px; padding-bottom: 16px; }
 
   .brand { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 6px; }
   .brand img { width: 100%; max-width: 270px; }
@@ -232,6 +232,23 @@
   img.placa-mini { max-width: 110px; max-height: 60px; border-radius: 6px; }
   body.con-placa .brand img, body.con-placa #eventoCerrado img:not(.placa) { max-width: 180px; }
   body.con-placa .evt-fila .evt-title { font-size: 28px; }
+  /* Login compacto */
+  #login .brand { flex-direction: row; justify-content: flex-start; gap: 12px; width: 100%; max-width: 400px; }
+  #login .brand img { max-width: 110px; border-radius: 6px; }
+  #login .brand h1 { font-size: 26px; text-align: left; }
+  #login .card { padding: 14px; gap: 10px; }
+  #login .field label { margin-bottom: 4px; font-size: 11px; }
+  #login .field input, #login .field select { padding: 10px 12px !important; font-size: 17px !important; margin: 0 !important; }
+  #login .btn { padding: 13px; }
+  #login .event-name { font-size: 18px; padding-bottom: 8px; }
+  #login img.placa-grande { max-height: 170px; }
+  #login .pie { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; }
+  .hola { display: none; justify-content: space-between; align-items: center; gap: 10px; background: var(--navy); border-radius: 12px; padding: 8px 12px; }
+  .hola b { display: block; font-size: 19px; }
+  .hola span { color: var(--muted); font-size: 14px; }
+  .hola button { background: none; border: 0; color: #f28739; font: inherit; font-size: 15px; padding: 10px 4px; }
+  #configCard.registrado .hola { display: flex; }
+  #configCard.registrado .f-datos { display: none; }
 </style>
 </head>
 <body>
@@ -250,7 +267,6 @@
   <div class="brand">
     <img src="../260202 logo alargado.png" alt="RALLYGES">
     <h1>GPS Tracker</h1>
-    <small>Powered by RALLYGES v3.3 BETA</small>
   </div>
   <div class="card" id="configCard">
     <img class="placa placa-grande" alt="Placa del evento" hidden>
@@ -259,17 +275,22 @@
       <label for="username">Tu puesto / función</label>
       <input type="text" id="username" placeholder="Ej: JT1, AMB2, OBS…" autocomplete="off" autocapitalize="characters">
     </div>
-    <div class="field">
+    <div class="hola">
+      <div><b id="holaNombre"></b><span id="holaTel"></span></div>
+      <button type="button" onclick="editarDatos()">Cambiar</button>
+    </div>
+    <div class="field f-datos">
       <label for="nombre">Tu nombre o iniciales</label>
       <input type="text" id="nombre" placeholder="Ej: JOSE, AVC, FCALDERON…" autocomplete="off" autocapitalize="characters" maxlength="20">
       <button type="button" id="noSoyYo" hidden onclick="cambiarNombre()" style="background:none;border:0;color:inherit;opacity:.8;font:inherit;font-size:14px;text-decoration:underline;padding:8px 0">🔒 No soy yo, cambiar nombre</button>
     </div>
-    <div class="field">
+    <div class="field f-datos">
       <label for="telefono">Teléfono de contacto</label>
       <input type="tel" id="telefono" placeholder="Tu número de móvil" autocomplete="off" inputmode="tel">
     </div>
     <button class="btn btn-primary" onclick="startTracking()">Iniciar tracking</button>
   </div>
+  <small class="pie">Powered by RALLYGES v3.3 BETA</small>
 </div>
 
 <!-- ══ TRACKER ══ -->
@@ -390,6 +411,7 @@
     if (nom) { document.getElementById('nombre').value = nom; bloquearNombre(true); }
     const p = localStorage.getItem('rallyges_telefono');
     if (p) document.getElementById('telefono').value = p;
+    pintarHola();
 
     if (eventoId && !DEMO) {
       try {
@@ -421,6 +443,15 @@
     campo.readOnly = si; campo.style.opacity = si ? '.65' : '';
     document.getElementById('noSoyYo').hidden = !si;
   }
+  // Con nombre y teléfono ya guardados se muestra el resumen en vez de los campos
+  function pintarHola() {
+    const nom = localStorage.getItem('rallyges_nombre'), tel = localStorage.getItem('rallyges_telefono');
+    document.getElementById('configCard').classList.toggle('registrado', !!(nom && tel));
+    document.getElementById('holaNombre').textContent = nom ? `Hola, ${nom}` : '';
+    document.getElementById('holaTel').textContent = tel || '';
+  }
+  function editarDatos() { document.getElementById('configCard').classList.remove('registrado'); }
+
   function cambiarNombre() {
     const campo = document.getElementById('nombre');
     if (!confirm(`Este móvil está a nombre de ${campo.value}. ¿Lo va a usar otra persona?`)) return;
@@ -444,6 +475,7 @@
     document.getElementById('username').value = puesto;
     document.getElementById('nombre').value = nombre; bloquearNombre(true);
     localStorage.setItem('rallyges_telefono', telefono);
+    pintarHola();
 
     document.getElementById('login').classList.add('hidden');
     document.getElementById('tracker').classList.remove('hidden');
