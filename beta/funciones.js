@@ -93,7 +93,7 @@
     if (!DEMO && Date.now() - pedida > 60000) pedirSalida(id);
     if (!salida) { poner(''); return; }
     const t = new Date(salida).getTime();
-    const yo = funciones.find((f) => llave(f.nombre) === llave(username));
+    const yo = funciones.find((f) => llave(f.nombre) === llave(puesto));
     let html = fila('Salida del tramo', t, '');
     if (yo && yo.antes !== null) html += fila(`Tu salida · ${limpio(yo.nombre)}`, t - yo.antes * 60000, 'mia');
     poner(html);

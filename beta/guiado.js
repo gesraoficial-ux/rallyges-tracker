@@ -136,7 +136,7 @@
   function misMinutos() {
     const llave = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
     try {
-      const yo = (JSON.parse(localStorage.getItem('rallyges_funciones')) || []).find(f => llave(f.nombre) === llave(username));
+      const yo = (JSON.parse(localStorage.getItem('rallyges_funciones')) || []).find(f => llave(f.nombre) === llave(puesto));
       return yo && yo.antes !== null ? Number(yo.antes) : null;
     } catch (e) { return null; }
   }

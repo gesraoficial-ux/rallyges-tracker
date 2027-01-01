@@ -256,8 +256,13 @@
     <img class="placa placa-grande" alt="Placa del evento" hidden>
     <div class="event-name" id="loginEventoNombre"></div>
     <div class="field">
-      <label for="username">Tu alias / función</label>
+      <label for="username">Tu puesto / función</label>
       <input type="text" id="username" placeholder="Ej: JT1, AMB2, OBS…" autocomplete="off" autocapitalize="characters">
+    </div>
+    <div class="field">
+      <label for="nombre">Tu nombre o iniciales</label>
+      <input type="text" id="nombre" placeholder="Ej: JOSE, AVC, FCALDERON…" autocomplete="off" autocapitalize="characters" maxlength="20">
+      <button type="button" id="noSoyYo" hidden onclick="cambiarNombre()" style="background:none;border:0;color:inherit;opacity:.8;font:inherit;font-size:14px;text-decoration:underline;padding:8px 0">🔒 No soy yo, cambiar nombre</button>
     </div>
     <div class="field">
       <label for="telefono">Teléfono de contacto</label>
@@ -365,7 +370,7 @@
   const PARADO_SEG  = 240;     // parado, solo se envía cada 4 minutos
   const MOVIDO_M    = 50;      // desplazamiento desde el último envío para considerar que se mueve
 
-  let username, eventoId, telefono, eventoNombre = '';
+  let username, puesto, eventoId, telefono, eventoNombre = '';
   let zonaControlId = null;
   let zonaClave = '';          // usuario+evento al que pertenece zonaControlId
   let ultimoEnvio = null;      // { lat, lng, t } del último envío correcto
@@ -381,6 +386,8 @@
   window.addEventListener('DOMContentLoaded', async () => {
     const n = localStorage.getItem('rallyges_username');
     if (n) document.getElementById('username').value = n;
+    const nom = localStorage.getItem('rallyges_nombre');
+    if (nom) { document.getElementById('nombre').value = nom; bloquearNombre(true); }
     const p = localStorage.getItem('rallyges_telefono');
     if (p) document.getElementById('telefono').value = p;
 
@@ -404,13 +411,38 @@
   const ringEl = document.getElementById('ringFill');
   ringEl.style.strokeDasharray = CIRC;
 
+  // Puesto y nombre se escriben siempre igual: el mismo móvil no debe crear dos puntos por una tilde o un espacio
+  const normalizar = (s) => String(s).toUpperCase().normalize('NFD').replace(/[\u0300-\u0302\u0308]/g, '').normalize('NFC')
+    .replace(/["\\·<>]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // El nombre queda fijado en este móvil hasta que se pulse «No soy yo»
+  function bloquearNombre(si) {
+    const campo = document.getElementById('nombre');
+    campo.readOnly = si; campo.style.opacity = si ? '.65' : '';
+    document.getElementById('noSoyYo').hidden = !si;
+  }
+  function cambiarNombre() {
+    const campo = document.getElementById('nombre');
+    if (!confirm(`Este móvil está a nombre de ${campo.value}. ¿Lo va a usar otra persona?`)) return;
+    localStorage.removeItem('rallyges_nombre');
+    campo.value = ''; bloquearNombre(false); campo.focus();
+  }
+
   function startTracking() {
-    username = document.getElementById('username').value.trim();
+    const elegido = document.getElementById('funcionSel')?.value;
+    // lo elegido en la lista va tal cual; lo escrito a mano se normaliza
+    puesto = elegido && elegido !== '__otro' ? elegido : normalizar(document.getElementById('username').value);
+    const nombre = normalizar(document.getElementById('nombre').value);
     telefono = document.getElementById('telefono').value.trim();
-    if (!username || !telefono) { shake(document.getElementById('configCard')); return; }
+    if (!puesto || !nombre || !telefono) { shake(document.getElementById('configCard')); return; }
     if (!eventoId) { alert('No se ha especificado un ID de evento en la URL.\nUsa: ?evento=TU-ID-EVENTO'); return; }
 
-    localStorage.setItem('rallyges_username', username);
+    username = `${puesto} · ${nombre}`;   // así se llama su punto en el mapa
+
+    localStorage.setItem('rallyges_username', puesto);
+    localStorage.setItem('rallyges_nombre', nombre);
+    document.getElementById('username').value = puesto;
+    document.getElementById('nombre').value = nombre; bloquearNombre(true);
     localStorage.setItem('rallyges_telefono', telefono);
 
     document.getElementById('login').classList.add('hidden');
@@ -781,8 +813,8 @@ if (new URLSearchParams(location.search).has('sinsonido')) window.AudioContext =
 <script src="placa.js?v=2"></script>
 <script src="aviso.js?v=3"></script>
 <script src="demo-datos.js"></script>
-<script src="guiado.js?v=29"></script>
-<script src="funciones.js?v=4"></script>
+<script src="guiado.js?v=30"></script>
+<script src="funciones.js?v=5"></script>
 <script src="mapa.js?v=13"></script>
 </body>
 </html>
