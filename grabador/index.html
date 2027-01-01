@@ -50,9 +50,13 @@ button.on2{outline:3px solid #fbbf24}
  <label>Sector<input type="text" id="sec" placeholder="01 Enlace, 02 TC 1…" autocomplete="off"></label>
  <div class="muted" style="font-size:14px">¿Cómo vas a grabar?</div>
  <div class="g2"><button class="ghost" id="mSolo">Solo</button><button class="ghost" id="mCo">Con copiloto</button></div>
+ <div class="cfg"><div class="muted" style="font-size:14px">Detalle del track</div>
+ <div class="g2"><button class="ghost" data-det="4">Normal (4 m)</button><button class="ghost" data-det="10">Enlace (10 m)</button></div>
+ <div class="muted" style="font-size:14px;margin-top:6px">Aviso de velocidad en curvas</div>
+ <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
  <div style="flex:1"></div>
- <div class="muted" style="text-align:center">Versión 6 · con fotos y notas</div>
+ <div class="muted" style="text-align:center">Versión 7 · detalle y aviso de curvas</div>
  <button class="big" id="bRec">● GRABAR</button>
  <div id="saved"></div>
 </section>
@@ -62,6 +66,10 @@ button.on2{outline:3px solid #fbbf24}
  <div><strong id="title" style="color:#f87171;font-size:18px"></strong><div class="muted" id="rname" style="font-size:14px"></div></div>
  <div id="warn"></div>
  <div class="box"><div class="row"><span><span id="km">0,00</span> km</span><button class="ghost" id="bDark" style="padding:0 12px">🌙 Pantalla negra</button></div><div id="lastM" style="font-size:16px;color:#cbd5e1"></div><div class="g2" id="lastBtns" style="margin-top:8px"><button id="bFoto">📷 Foto del punto</button><button id="bNota">💬 Nota del punto</button></div></div>
+ <div class="cfg" id="cfgP" style="display:none"><div class="muted" style="font-size:14px">Detalle del track</div>
+ <div class="g2"><button class="ghost" data-det="4">Normal (4 m)</button><button class="ghost" data-det="10">Enlace (10 m)</button></div>
+ <div class="muted" style="font-size:14px;margin-top:6px">Aviso de velocidad en curvas</div>
+ <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div id="live"></div>
  <button id="quick">MARCA<br>RÁPIDA</button>
  <div class="g3" id="marks"></div>
@@ -109,7 +117,7 @@ function warn(t){const e=$('#warn');e.textContent=t||'';e.style.display=t?'block
 
 /* GPS: lecturas encadenadas con getCurrentPosition, como en el tracker (sin watchPosition) */
 function poll(){if(!navigator.geolocation){$('#gps0').textContent='No disponible';return}
- navigator.geolocation.getCurrentPosition(p=>{fix(p);setTimeout(poll,700)},e=>{const t=e.code===1?'Permiso denegado':'Sin señal';$('#gps0').textContent=t;$('#gps1').textContent=t;setTimeout(poll,e.code===1?5000:1000)},{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
+ navigator.geolocation.getCurrentPosition(p=>{fix(p);setTimeout(poll,150)},e=>{const t=e.code===1?'Permiso denegado':'Sin señal';$('#gps0').textContent=t;$('#gps1').textContent=t;setTimeout(poll,e.code===1?5000:1000)},{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
 function fix(pos){const c=pos.coords,acc=Math.round(c.accuracy),p=[+c.latitude.toFixed(6),+c.longitude.toFixed(6)];
  const q=acc<=10?'Bueno':acc<=30?'Regular':'Malo',col=acc<=10?'#4ade80':acc<=30?'#fbbf24':'#f87171';
  for(const id of['#gps0','#gps1']){$(id).textContent=(id==='#gps0'?q+' · ':'GPS ')+'±'+acc+' m';$(id).style.color=col}
@@ -118,7 +126,8 @@ function fix(pos){const c=pos.coords,acc=Math.round(c.accuracy),p=[+c.latitude.t
  if(state==='pause'){live();const e=R.segs.flat().pop();if(e){const d=Math.round(dist(e,p));$('#lastM').textContent='⏸ EN PAUSA · a '+d+' m de donde paraste'+(d<=25?' ✓':'')}}
  if(state!=='rec')return;
  const s=R.segs[R.segs.length-1],prev=s[s.length-1];
- if(prev){const d=dist(prev,p);if(d<4)return;if(d>100&&d/Math.max(1,(now-R.t)/1000)>70)return}
+ if(prev){const d=dist(prev,p);if(d<minD)return;if(d>100&&d/Math.max(1,(now-R.t)/1000)>70)return}
+ curva(s,p);
  s.push(c.altitude==null?p:[p[0],p[1],Math.round(c.altitude)]);R.t=now;
  $('#km').textContent=$('#svKm').textContent=kms(total());live();
  if(now-lastSave>5000)save()}
@@ -165,6 +174,15 @@ async function loadFotos(){const r=R,N=names([...r.marks]),out=[];for(const [i,m
  if(r!==R)return;fotos=out;$('#bFotos').style.display=out.length?'':'none';$('#bFotos').textContent='📷 Exportar fotos ('+out.length+')'}
 
 /* grabación */
+/* ajustes: detalle (vuelve a Normal en cada recorrido nuevo) y aviso de curvas (se recuerda) */
+let minD=4, aviso=localStorage.getItem('rec_aviso')!=='0', warned=0;
+function paintCfg(){document.querySelectorAll('[data-det]').forEach(b=>b.classList.toggle('on2',+b.dataset.det===minD));document.querySelectorAll('[data-av]').forEach(b=>b.classList.toggle('on2',(b.dataset.av==='1')===aviso))}
+document.querySelectorAll('[data-det]').forEach(b=>b.onclick=()=>{minD=+b.dataset.det;paintCfg()});
+document.querySelectorAll('[data-av]').forEach(b=>b.onclick=()=>{aviso=b.dataset.av==='1';try{localStorage.setItem('rec_aviso',aviso?'1':'0')}catch(e){}paintCfg()});
+paintCfg();
+const brg=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI;
+function curva(s,p){if(!aviso||s.length<2||Date.now()-warned<15000)return;const a=s[s.length-2],b=s[s.length-1];if(dist(b,p)<=20)return;
+ const g=Math.abs(((brg(b,p)-brg(a,b))%360+540)%360-180);if(g>25){warned=Date.now();toast('⚠ Vas rápido para las curvas',true);clearTimeout(toastT);toastT=setTimeout(()=>$('#toast').style.display='none',4000)}}
 function setMode(m){mode=m;$('#mSolo').classList.toggle('on2',m==='solo');$('#mCo').classList.toggle('on2',m==='co')}
 $('#mSolo').onclick=()=>setMode('solo');$('#mCo').onclick=()=>setMode('co');setMode('co');
 function screen1(){const solo=R.mode==='solo';$('#s1').classList.toggle('solo',solo);
@@ -174,7 +192,7 @@ function screen1(){const solo=R.mode==='solo';$('#s1').classList.toggle('solo',s
  $('#marks').innerHTML=list.map(([t,c])=>`<button data-t="${t}" style="background:${c}">${t}</button>`).join('')+(solo?'':'<button id="bOtro" style="background:#f8fafc;color:#0f172a">OTRO…</button>');
  $('#marks').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>mark(b.dataset.t));
  if(!solo)$('#bOtro').onclick=()=>{const p=here();if(p)pickType(t=>mark(t,p))};
- $('#km').textContent=$('#svKm').textContent=kms(total());$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO';$('#rname').textContent=R.ev||'';warn('');bak=null;$('#bUncut').style.display='none';show('s1');if(lmap)lmap.invalidateSize();recList()}
+ $('#km').textContent=$('#svKm').textContent=kms(total());$('#bPause').textContent='Pausa';$('#cfgP').style.display='none';$('#svState').textContent='● GRABANDO';$('#rname').textContent=R.ev||'';warn('');bak=null;$('#bUncut').style.display='none';show('s1');if(lmap)lmap.invalidateSize();recList()}
 $('#rb').innerHTML=RB.map(t=>`<button data-t="${t}" style="background:${t==='PELIGRO'?'#fbbf24;color:#111':'#475569'}">${t}</button>`).join('');
 $('#rb').querySelectorAll('button').forEach(b=>b.onclick=()=>mark(b.dataset.t));
 function here(){if(!last||Date.now()-lastAt>8000){toast('Sin posición GPS: no se ha marcado',true);return null}return{p:last,m:Math.round(total()),t:Date.now()}}
@@ -196,12 +214,12 @@ $('#bCut').onclick=()=>{const h=here();if(!h)return;const c=cutPoint(h.p);
  if(antes-km<20&&!fuera)return toast('No hay nada que recortar',true);
  if(!confirm('Recortar en el km '+kms(km)+'.\nSe borran '+kms(antes-km)+' km de recorrido y '+fuera+' punto(s).'))return;
  if(!R.segs[c.i])return;bak=snap();R.segs=segs;R.marks=R.marks.filter(m=>m.m<=km+10);R.t=Date.now();
- state='rec';$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO';$('#bUncut').style.display='';
+ state='rec';$('#cfgP').style.display='none';$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO';$('#bUncut').style.display='';
  $('#km').textContent=$('#svKm').textContent=kms(total());save();recList();toast('✂ Recortado en km '+kms(km))};
 $('#bUncut').onclick=()=>{if(!bak||!confirm('¿Recuperar lo que había antes del recorte? Se pierde lo grabado después.'))return;R.segs=bak.segs;R.marks=bak.marks;R.segs.push([]);R.t=Date.now();bak=null;$('#bUncut').style.display='none';$('#km').textContent=$('#svKm').textContent=kms(total());save();recList()};
 $('#bUndo').onclick=()=>{const m=R.marks[R.marks.length-1];if(!m)return toast('No hay marcas',true);if(confirm('¿Quitar la marca '+m.type+' (km '+kms(m.m)+')?')){R.marks.pop();save();recList()}};
 $('#bRec').onclick=()=>{for(const [i,t] of [['#ev','del rally'],['#sec','del sector']])if(!$(i).value.trim()){toast('Escribe el nombre '+t,true);$(i).focus();return}R={id:Date.now(),ev:$('#ev').value.trim(),sec:$('#sec').value.trim(),mode,segs:[[]],marks:[],t:Date.now()};state='rec';requestWake();screen1();save()};
-$('#bPause').onclick=()=>{if(state==='rec'){state='pause';$('#bPause').textContent='▶ Reanudar';$('#svState').textContent='⏸ EN PAUSA'}else{state='rec';R.segs.push([]);R.t=Date.now();$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO'}save()};
+$('#bPause').onclick=()=>{if(state==='rec'){state='pause';$('#cfgP').style.display='';$('#bPause').textContent='▶ Reanudar';$('#svState').textContent='⏸ EN PAUSA'}else{state='rec';$('#cfgP').style.display='none';R.segs.push([]);R.t=Date.now();$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO'}save()};
 $('#bEnd').onclick=()=>{if(confirm('¿Terminar la grabación?'))review()};
 $('#bDark').onclick=()=>$('#saver').style.display='flex';
 $('#saver').onclick=()=>$('#saver').style.display='none';
@@ -230,7 +248,7 @@ function draw(){if(!window.L){$('#map').textContent='Sin conexión: el mapa no s
  R.marks.forEach((m,i)=>L.circleMarker(m.p,{radius:8,color:'#fff',fillColor:m.type===UN?'#fbbf24':'#2563eb',fillOpacity:1}).bindTooltip((i+1)+' '+m.type).addTo(layer));
  setTimeout(()=>{map.invalidateSize();if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[20,20],maxZoom:17});else map.setView(last||[40,-4],last?15:5)},50)}
 $('#bCont').onclick=()=>{state='rec';R.segs.push([]);R.t=Date.now();requestWake();screen1()};
-$('#bNew').onclick=()=>{R=null;list();show('s0')};
+$('#bNew').onclick=()=>{R=null;minD=4;paintCfg();list();show('s0')};
 
 /* KML: los nombres son los que reconocen el roadbook y el importador */
 function names(marks){const n={};let ch=0;return marks.map(m=>{if(m.type==='CONTROL HORARIO')return'CH '+(++ch);n[m.type]=(n[m.type]||0)+1;return m.type+(marks.filter(x=>x.type===m.type).length>1?' '+n[m.type]:'')})}
