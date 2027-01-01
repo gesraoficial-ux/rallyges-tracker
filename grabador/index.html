@@ -42,9 +42,8 @@ button.on2{outline:3px solid #fbbf24}
 <section id="s0" class="on">
  <div style="font-size:13px;letter-spacing:2px;color:#fbbf24;font-weight:800">RALLYGES RECORDER</div>
  <h1>Nuevo recorrido</h1>
- <label>Evento<select id="evS" hidden></select><input type="text" id="ev" autocomplete="off"></label>
- <label>Sector<select id="secS" hidden></select><input type="text" id="sec" placeholder="TC 1 · nombre" autocomplete="off"></label>
- <div class="muted" id="netInfo"></div>
+ <label>Rally<input type="text" id="ev" list="evL" placeholder="Nombre del rally" autocomplete="off"></label><datalist id="evL"></datalist>
+ <label>Sector<input type="text" id="sec" placeholder="01 Enlace, 02 TC 1…" autocomplete="off"></label>
  <div class="muted" style="font-size:14px">¿Cómo vas a grabar?</div>
  <div class="g2"><button class="ghost" id="mSolo">Solo</button><button class="ghost" id="mCo">Con copiloto</button></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
@@ -70,7 +69,7 @@ button.on2{outline:3px solid #fbbf24}
  <h1 id="rtitle" style="font-size:22px"></h1>
  <div id="map"></div>
  <div id="list"></div>
- <button id="bKml" style="height:64px;background:#fbbf24;color:#111;font-size:18px">Exportar KML completo</button>
+ <button id="bKml" style="height:64px;background:#fbbf24;color:#111;font-size:18px">Exportar KML del sector</button>
  <button class="ghost" id="bKmlZ">KML solo zonas (sin cruces ni avisos)</button>
  <div class="g2"><button class="ghost" id="bCont">Seguir grabando</button><button class="ghost" id="bNew">Volver al inicio</button></div>
 </section>
@@ -144,7 +143,7 @@ function here(){if(!last||Date.now()-lastAt>8000){toast('Sin posición GPS: no s
 function mark(type,at){const h=at||here();if(!h)return;R.marks.push({...h,type,note:''});save();toast('✓ '+type+' · km '+kms(h.m))}
 $('#quick').onclick=()=>mark(UN);
 $('#bUndo').onclick=()=>{const m=R.marks[R.marks.length-1];if(!m)return toast('No hay marcas',true);if(confirm('¿Quitar la marca '+m.type+' (km '+kms(m.m)+')?')){R.marks.pop();save()}};
-$('#bRec').onclick=()=>{R={id:Date.now(),ev:$('#ev').value.trim(),sec:$('#sec').value.trim(),evId:$('#evS').value.startsWith('rec')?$('#evS').value:'',secId:$('#secS').value.startsWith('rec')?$('#secS').value:'',mode,segs:[[]],marks:[],t:Date.now()};state='rec';requestWake();screen1();save()};
+$('#bRec').onclick=()=>{for(const [i,t] of [['#ev','del rally'],['#sec','del sector']])if(!$(i).value.trim()){toast('Escribe el nombre '+t,true);$(i).focus();return}R={id:Date.now(),ev:$('#ev').value.trim(),sec:$('#sec').value.trim(),mode,segs:[[]],marks:[],t:Date.now()};state='rec';requestWake();screen1();save()};
 $('#bPause').onclick=()=>{if(state==='rec'){state='pause';$('#bPause').textContent='▶ Reanudar';$('#svState').textContent='⏸ EN PAUSA'}else{state='rec';R.segs.push([]);R.t=Date.now();$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO'}save()};
 $('#bEnd').onclick=()=>{if(confirm('¿Terminar la grabación?'))review()};
 $('#bDark').onclick=()=>$('#saver').style.display='flex';
@@ -177,34 +176,29 @@ $('#bNew').onclick=()=>{R=null;list();show('s0')};
 
 /* KML: los nombres son los que reconocen el roadbook y el importador */
 function names(marks){const n={};let ch=0;return marks.map(m=>{if(m.type==='CONTROL HORARIO')return'CH '+(++ch);n[m.type]=(n[m.type]||0)+1;return m.type+(marks.filter(x=>x.type===m.type).length>1?' '+n[m.type]:'')})}
-function kml(onlyZones){const marks=[...R.marks].sort((a,b)=>a.t-b.t).filter(m=>!onlyZones||!RB.includes(m.type)),N=names(marks),title=[R.ev,R.sec].filter(Boolean).join(' · ')||'Recorrido';
- const line=R.segs.flat().map(p=>p[1]+','+p[0]+','+(p[2]||0)).join(' ');
- return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(title)}</name>\n<Style id="r"><LineStyle><color>ff0000ff</color><width>4</width></LineStyle></Style>\n<Placemark><name>${esc(R.sec||'RECORRIDO')}</name><styleUrl>#r</styleUrl><LineString><tessellate>1</tessellate><coordinates>${line}</coordinates></LineString></Placemark>\n`+marks.map((m,i)=>`<Placemark><name>${esc(N[i])}</name>${m.note?`<description>${esc(m.note)}</description>`:''}<Point><coordinates>${m.p[1]},${m.p[0]},0</coordinates></Point></Placemark>\n`).join('')+'</Document></kml>'}
-async function exportKml(only){if(R.segs.flat().length<2)return toast('No hay recorrido grabado',true);
- const pend=R.marks.filter(m=>m.type===UN).length;if(pend&&!confirm('Quedan '+pend+' puntos sin clasificar. ¿Exportar igualmente?'))return;
- const name=((R.sec||R.ev||'recorrido').replace(/[^\p{L}\p{N} _-]+/gu,' ').trim()||'recorrido')+(only?' zonas':'')+'.kml',file=new File([kml(only)],name,{type:'application/vnd.google-earth.kml+xml'});
+function folder(r,onlyZones){const marks=[...r.marks].sort((a,b)=>a.t-b.t).filter(m=>!onlyZones||!RB.includes(m.type)),N=names(marks);
+ const line=r.segs.flat().map(p=>p[1]+','+p[0]+','+(p[2]||0)).join(' ');
+ return `<Placemark><name>${esc(r.sec||'RECORRIDO')}</name><styleUrl>#r</styleUrl><LineString><tessellate>1</tessellate><coordinates>${line}</coordinates></LineString></Placemark>\n`+marks.map((m,i)=>`<Placemark><name>${esc(N[i])}</name>${m.note?`<description>${esc(m.note)}</description>`:''}<Point><coordinates>${m.p[1]},${m.p[0]},0</coordinates></Point></Placemark>\n`).join('')}
+const doc=(title,body)=>`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(title)}</name>\n<Style id="r"><LineStyle><color>ff0000ff</color><width>4</width></LineStyle></Style>\n${body}</Document></kml>`;
+const kml=onlyZones=>doc([R.ev,R.sec].filter(Boolean).join(' · ')||'Recorrido',folder(R,onlyZones));
+const clean=t=>String(t||'').replace(/[^\p{L}\p{N} _-]+/gu,' ').replace(/\s+/g,' ').trim();
+async function share(text,name){const file=new File([text],name,{type:'application/vnd.google-earth.kml+xml'});
  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+/* rallies guardados; de un sector repetido vale la grabación más reciente */
+function rallies(){const g=new Map();for(const r of [...load()].sort((a,b)=>b.id-a.id)){if(!r.ev||r.segs.flat().length<2)continue;const k=r.ev.toLowerCase();if(!g.has(k))g.set(k,{ev:r.ev,secs:new Map(),rep:0});const x=g.get(k),s=(r.sec||'').toLowerCase();x.secs.has(s)?x.rep++:x.secs.set(s,r)}
+ return [...g.values()].map(x=>({ev:x.ev,rep:x.rep,secs:[...x.secs.values()].sort((a,b)=>(a.sec||'').localeCompare(b.sec||'','es',{numeric:true}))}))}
+function exportRally(x){const pend=x.secs.flatMap(r=>r.marks).filter(m=>m.type===UN).length;if(pend&&!confirm('Quedan '+pend+' puntos sin clasificar. ¿Exportar igualmente?'))return;
+ share(doc(x.ev,x.secs.map(r=>`<Folder><name>${esc(r.sec)}</name>\n${folder(r,false)}</Folder>\n`).join('')),(clean(x.ev)||'rally')+' completo.kml')}
+async function exportKml(only){if(R.segs.flat().length<2)return toast('No hay recorrido grabado',true);
+ const pend=R.marks.filter(m=>m.type===UN).length;if(pend&&!confirm('Quedan '+pend+' puntos sin clasificar. ¿Exportar igualmente?'))return;
+ share(kml(only),(clean([R.ev,R.sec].filter(Boolean).join(' - '))||'recorrido')+(only?' zonas':'')+'.kml')}
 $('#bKml').onclick=()=>exportKml(false);$('#bKmlZ').onclick=()=>exportKml(true);
 
-/* eventos activos de RALLYGES (se guarda copia para cuando no haya cobertura) */
-const URL_G='https://rallyges-grabador.avacac.workers.dev', CK='rec_activos';
-let EVS=[];
-const opt=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
-function pickSec(){const s=$('#secS'),otro=s.value==='';$('#sec').hidden=!otro;$('#sec').value=otro?'':s.options[s.selectedIndex].text}
-function pickEv(){const e=EVS.find(x=>x.id===$('#evS').value);$('#ev').hidden=!!e;$('#ev').value=e?e.nombre:'';
- const s=$('#secS');s.hidden=!e||!e.sectores.length;if(s.hidden){$('#sec').hidden=false;$('#sec').value='';s.innerHTML='';return}
- s.innerHTML=e.sectores.map(x=>opt(x.id,x.nombre)).join('')+opt('','Otro (escribir)');pickSec()}
-function useEvents(l){EVS=l;if(!l.length){$('#evS').hidden=true;$('#secS').hidden=true;$('#ev').hidden=$('#sec').hidden=false;return}
- $('#evS').hidden=false;$('#evS').innerHTML=l.map(e=>opt(e.id,e.nombre)).join('')+opt('','Rally sin crear (escribir)');pickEv()}
-$('#evS').onchange=pickEv;$('#secS').onchange=pickSec;
-(async()=>{try{const c=JSON.parse(localStorage.getItem(CK));if(c&&c.length)useEvents(c)}catch(e){}
- try{const r=await fetch(URL_G+'/activos');if(!r.ok)throw 0;const d=await r.json();if(state==='idle'){useEvents(d.eventos);$('#netInfo').textContent=d.eventos.length?'':'No hay eventos activos en RALLYGES: escríbelo a mano.'}try{localStorage.setItem(CK,JSON.stringify(d.eventos))}catch(e){}}
- catch(e){$('#netInfo').textContent=EVS.length?'Sin conexión: lista de la última vez.':'No puedo leer los eventos: escríbelos a mano.'}})();
-
 /* inicio */
-function list(){const L_=load();$('#saved').innerHTML=L_.length?'<div class="muted" style="margin:6px 0">Guardados en este móvil</div>'+L_.map((r,i)=>`<div class="row" style="margin-bottom:8px"><button class="ghost" data-o="${i}" style="flex:1">${esc(r.sec||r.ev||'Recorrido')} · ${new Date(r.id).toLocaleDateString('es-ES')}</button><button class="ghost" data-x="${i}" style="padding:0 12px">Borrar</button></div>`).join(''):'';
+function list(){const L_=load(),G=rallies();$('#evL').innerHTML=[...new Set(L_.map(r=>r.ev).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join('');$('#saved').innerHTML=L_.length?'<div class="muted" style="margin:6px 0">Guardados en este móvil</div>'+L_.map((r,i)=>`<div class="row" style="margin-bottom:8px"><button class="ghost" data-o="${i}" style="flex:1">${esc([r.ev,r.sec].filter(Boolean).join(' · ')||'Recorrido')} · ${new Date(r.id).toLocaleDateString('es-ES')}</button><button class="ghost" data-x="${i}" style="padding:0 12px">Borrar</button></div>`).join('')+G.map((x,i)=>`<button class="ghost" data-r="${i}" style="width:100%;margin-bottom:8px">Exportar rally completo: ${esc(x.ev)} (${x.secs.length} sector${x.secs.length>1?'es':''}${x.rep?', vale la última grabación':''})</button>`).join(''):'';
+ $('#saved').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>exportRally(G[b.dataset.r]));
  $('#saved').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{R=L_[b.dataset.o];review()});
  $('#saved').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const r=L_[b.dataset.x];if(confirm('¿Borrar del móvil "'+(r.sec||r.ev||'Recorrido')+'"? No se puede deshacer.')){try{localStorage.setItem(KEY,JSON.stringify(load().filter(x=>x.id!==r.id)))}catch(e){}list()}})}
-list();requestWake();document.addEventListener('click',requestWake);poll();
+list();$('#ev').value=(load()[0]||{}).ev||'';requestWake();document.addEventListener('click',requestWake);poll();
 </script></body></html>
