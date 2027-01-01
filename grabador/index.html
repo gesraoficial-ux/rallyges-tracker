@@ -41,6 +41,7 @@ button.on2{outline:3px solid #fbbf24}
 .item{background:#1e293b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
 .item.un{background:#713f12}
 .item select{height:44px;font-size:15px}
+select[data-det]{width:100%;min-height:48px;font-size:16px}
 </style></head><body>
 
 <section id="s0" class="on">
@@ -50,13 +51,13 @@ button.on2{outline:3px solid #fbbf24}
  <label>Sector<input type="text" id="sec" placeholder="01 Enlace, 02 TC 1…" autocomplete="off"></label>
  <div class="muted" style="font-size:14px">¿Cómo vas a grabar?</div>
  <div class="g2"><button class="ghost" id="mSolo">Solo</button><button class="ghost" id="mCo">Con copiloto</button></div>
- <div class="cfg"><div class="muted" style="font-size:14px">Detalle del track</div>
- <div class="g2"><button class="ghost" data-det="4">Normal (4 m)</button><button class="ghost" data-det="10">Enlace (10 m)</button></div>
+ <div class="cfg"><div class="muted" style="font-size:14px">Detalle del track: un punto cada…</div>
+ <select data-det><option value="2">2 m · máximo detalle</option><option value="3">3 m · tramo muy revirado</option><option value="4">4 m · Normal (recomendado)</option><option value="5">5 m · pista rápida</option><option value="10">10 m · Enlace / carretera</option><option value="15">15 m · recorridos muy largos</option></select>
  <div class="muted" style="font-size:14px;margin-top:6px">Aviso de velocidad en curvas</div>
  <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
  <div style="flex:1"></div>
- <div class="muted" style="text-align:center">Versión 7 · detalle y aviso de curvas</div>
+ <div class="muted" style="text-align:center">Versión 8 · detalle y aviso de curvas</div>
  <button class="big" id="bRec">● GRABAR</button>
  <div id="saved"></div>
 </section>
@@ -66,8 +67,8 @@ button.on2{outline:3px solid #fbbf24}
  <div><strong id="title" style="color:#f87171;font-size:18px"></strong><div class="muted" id="rname" style="font-size:14px"></div></div>
  <div id="warn"></div>
  <div class="box"><div class="row"><span><span id="km">0,00</span> km</span><button class="ghost" id="bDark" style="padding:0 12px">🌙 Pantalla negra</button></div><div id="lastM" style="font-size:16px;color:#cbd5e1"></div><div class="g2" id="lastBtns" style="margin-top:8px"><button id="bFoto">📷 Foto del punto</button><button id="bNota">💬 Nota del punto</button></div></div>
- <div class="cfg" id="cfgP" style="display:none"><div class="muted" style="font-size:14px">Detalle del track</div>
- <div class="g2"><button class="ghost" data-det="4">Normal (4 m)</button><button class="ghost" data-det="10">Enlace (10 m)</button></div>
+ <div class="cfg" id="cfgP" style="display:none"><div class="muted" style="font-size:14px">Detalle del track: un punto cada…</div>
+ <select data-det><option value="2">2 m · máximo detalle</option><option value="3">3 m · tramo muy revirado</option><option value="4">4 m · Normal (recomendado)</option><option value="5">5 m · pista rápida</option><option value="10">10 m · Enlace / carretera</option><option value="15">15 m · recorridos muy largos</option></select>
  <div class="muted" style="font-size:14px;margin-top:6px">Aviso de velocidad en curvas</div>
  <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div id="live"></div>
@@ -176,8 +177,8 @@ async function loadFotos(){const r=R,N=names([...r.marks]),out=[];for(const [i,m
 /* grabación */
 /* ajustes: detalle (vuelve a Normal en cada recorrido nuevo) y aviso de curvas (se recuerda) */
 let minD=4, aviso=localStorage.getItem('rec_aviso')!=='0', warned=0;
-function paintCfg(){document.querySelectorAll('[data-det]').forEach(b=>b.classList.toggle('on2',+b.dataset.det===minD));document.querySelectorAll('[data-av]').forEach(b=>b.classList.toggle('on2',(b.dataset.av==='1')===aviso))}
-document.querySelectorAll('[data-det]').forEach(b=>b.onclick=()=>{minD=+b.dataset.det;paintCfg()});
+function paintCfg(){document.querySelectorAll('[data-det]').forEach(s=>s.value=minD);document.querySelectorAll('[data-av]').forEach(b=>b.classList.toggle('on2',(b.dataset.av==='1')===aviso))}
+document.querySelectorAll('[data-det]').forEach(s=>s.onchange=()=>{minD=+s.value;paintCfg()});
 document.querySelectorAll('[data-av]').forEach(b=>b.onclick=()=>{aviso=b.dataset.av==='1';try{localStorage.setItem('rec_aviso',aviso?'1':'0')}catch(e){}paintCfg()});
 paintCfg();
 const brg=(a,b)=>Math.atan2((b[1]-a[1])*Math.cos(a[0]*Math.PI/180),b[0]-a[0])*180/Math.PI;
