@@ -114,6 +114,7 @@ function fix(pos){const c=pos.coords,acc=Math.round(c.accuracy),p=[+c.latitude.t
  for(const id of['#gps0','#gps1']){$(id).textContent=(id==='#gps0'?q+' · ':'GPS ')+'±'+acc+' m';$(id).style.color=col}
  if(acc>30)return;
  const now=Date.now();last=p;lastAt=now;
+ if(state==='pause'){live();const e=R.segs.flat().pop();if(e){const d=Math.round(dist(e,p));$('#lastM').textContent='⏸ EN PAUSA · a '+d+' m de donde paraste'+(d<=25?' ✓':'')}}
  if(state!=='rec')return;
  const s=R.segs[R.segs.length-1],prev=s[s.length-1];
  if(prev){const d=dist(prev,p);if(d<4)return;if(d>100&&d/Math.max(1,(now-R.t)/1000)>70)return}
