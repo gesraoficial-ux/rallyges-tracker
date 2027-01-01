@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Grabador">
+<title>RALLYGES Recorder</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0f172a;color:#f8fafc;font-family:system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:manipulation}
+section{display:none;flex-direction:column;gap:10px;min-height:100dvh;max-width:520px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 14px)}
+section.on{display:flex}
+h1{margin:0;font-size:26px}
+label{display:flex;flex-direction:column;gap:6px;font-size:14px;color:#cbd5e1}
+input[type=text],select{height:50px;font-size:17px;border-radius:10px;border:0;padding:0 10px;width:100%;background:#fff;color:#111;-webkit-user-select:text;user-select:text}
+button{font:inherit;font-weight:800;border:0;border-radius:12px;background:#334155;color:#fff;font-size:14px;min-height:48px;padding:4px}
+button.ghost{background:transparent;border:1px solid #64748b}
+button.on2{outline:3px solid #fbbf24}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.box{background:#1e293b;border-radius:12px;padding:10px 16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#km{font-size:44px;font-weight:800}
+.big{height:96px;font-size:26px;background:#dc2626;border-radius:16px}
+#quick{height:230px;font-size:34px;background:#f8fafc;color:#0f172a}
+#marks button{height:68px}
+.solo #marks button{height:88px}
+.muted{font-size:12px;color:#94a3b8}
+#warn{background:#b91c1c;border-radius:10px;padding:10px;font-weight:700;display:none}
+#toast{position:fixed;left:14px;right:14px;top:calc(env(safe-area-inset-top) + 70px);background:#16a34a;border-radius:12px;padding:18px;font-size:20px;font-weight:800;text-align:center;display:none;z-index:1500;pointer-events:none}
+#saver{position:fixed;inset:0;background:#000;z-index:2000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#4b5563;text-align:center}
+#saver b{font-size:30px;letter-spacing:2px}
+#otro{position:fixed;inset:0;background:#0f172a;z-index:1000;display:none;flex-direction:column;gap:8px;padding:calc(env(safe-area-inset-top) + 14px) 14px 14px}
+#otroList{overflow:auto;display:flex;flex-direction:column;gap:6px;-webkit-overflow-scrolling:touch}
+#map{height:260px;border-radius:12px;background:#e7e5dc;color:#111;flex:none}
+#list{display:flex;flex-direction:column;gap:8px}
+.item{background:#1e293b;border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.item.un{background:#713f12}
+.item select{height:44px;font-size:15px}
+</style></head><body>
+
+<section id="s0" class="on">
+ <div style="font-size:13px;letter-spacing:2px;color:#fbbf24;font-weight:800">RALLYGES RECORDER</div>
+ <h1>Nuevo recorrido</h1>
+ <label>Evento<input type="text" id="ev" autocomplete="off"></label>
+ <label>Sector<input type="text" id="sec" placeholder="TC 1 · nombre" autocomplete="off"></label>
+ <div class="muted" style="font-size:14px">¿Cómo vas a grabar?</div>
+ <div class="g2"><button class="ghost" id="mSolo">Solo</button><button class="ghost" id="mCo">Con copiloto</button></div>
+ <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
+ <div style="flex:1"></div>
+ <button class="big" id="bRec">● GRABAR</button>
+ <div id="saved"></div>
+</section>
+
+<section id="s1">
+ <div class="row"><strong id="title" style="color:#f87171"></strong><span id="gps1"></span></div>
+ <div id="warn"></div>
+ <div class="box row"><span><span id="km">0,00</span> km</span><button class="ghost" id="bDark" style="padding:0 12px">🌙 Pantalla negra</button></div>
+ <button id="quick">MARCA<br>RÁPIDA</button>
+ <div class="g3" id="marks"></div>
+ <div class="muted" id="rbT">SOLO ROADBOOK (viñeta, no es zona)</div>
+ <div class="g3" id="rb"></div>
+ <button class="ghost" id="bUndo">Deshacer última marca</button>
+ <div style="flex:1"></div>
+ <div class="g2"><button class="ghost" id="bPause">Pausa</button><button id="bEnd" style="background:#dc2626">Terminar</button></div>
+</section>
+
+<section id="s2">
+ <h1 id="rtitle" style="font-size:22px"></h1>
+ <div id="map"></div>
+ <div id="list"></div>
+ <button id="bKml" style="height:64px;background:#fbbf24;color:#111;font-size:18px">Exportar KML completo</button>
+ <button class="ghost" id="bKmlZ">KML solo zonas (sin cruces ni avisos)</button>
+ <div class="g2"><button class="ghost" id="bCont">Seguir grabando</button><button class="ghost" id="bNew">Volver al inicio</button></div>
+</section>
+
+<div id="otro"><div class="row"><h1 style="font-size:20px">Tipo de punto</h1><button class="ghost" id="bX" style="padding:0 16px">Cerrar</button></div><input type="text" id="q" placeholder="Buscar…"><div id="otroList"></div></div>
+<div id="toast"></div>
+<div id="saver"><b id="svState">● GRABANDO</b><div id="svKm"></div><div>Toca la pantalla para volver</div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const TYPES=["ADJUNTO DE SEGURIDAD", "AVITUALLAMIENTO", "BÁSCULA", "BOMBEROS", "BOX RECICLAGE", "CARAVANA DE SEGURIDAD", "COMISARIO O PC", "COMISARIOS DE RUTA", "COMISARIOS DEPORTIVOS", "COMISARIOS TÉCNICOS", "CONTROL ACCESO", "CONTROL HORARIO", "CONTROL STOP", "CORTE CARRETERA", "CRONOMETRADORES", "CUBO BASURA", "DESACELERACIÓN", "DIRECTORES DE CARRERA", "ENTREGA DE DOCUMENTACIÓN", "ENTREGA DE TROFEOS", "EQUIPO MÉDICO", "FAN ZONE", "FINAL TRANSFER", "FINAL VELOCIDAD LIMITADA", "GIRO VEHÍCULOS", "GRÚA", "HELICÓPTERO", "INICIO TRANSFER", "INICIO VELOCIDAD LIMITADA", "JEFES DE PARQUES", "JEFES DE TRAMO O SECTOR", "LLEGADA", "LOGÍSTICA", "MEDIOAMBIENTE", "MONTAJE DE TRAMOS", "ORGANIZACIÓN", "OTROS OFICIALES", "PANTALLA TIEMPOS", "PARKING OFICIALES", "PARKING PÚBLICO", "PARKING VIP/PRENSA", "PARQUE CERRADO", "PARQUE DE TRABAJO", "PASO CARRETERA", "PUNTO INTERMEDIO", "PUNTO SANITARIO", "RADIO INTERMEDIO", "RADIO LLEGADA", "RADIO SALIDA", "REAGRUPAMIENTO", "REFUELLING", "RELACIONES CON EQUIPOS", "RUTA EVACUACIÓN", "SALIDA", "SECRETARÍA", "SEGURIDAD", "SIN SALIDA", "STREAMING RFEDA", "SUBJEFE DE TRAMO O SECTOR", "TRACKING PARTICIPANTES", "TRACKING STAFF", "TT RESCATE", "WC", "ZONA DE PRENSA", "ZONA DE PÚBLICO", "ZONA DE TELEVISIÓN", "ZONA PROHIBIDO PÚBLICO", "ZONA TÉCNICA", "ZONA VERIFICACIONES ADMINISTRATIVAS", "ZONA VERIFICACIONES TÉCNICAS", "ZONA VIP"], WAKE_MP4='data:video/mp4;base64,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';
+const MAIN=[['CONTROL HORARIO','#2563eb'],['SALIDA','#15803d'],['LLEGADA','#334155'],['CONTROL STOP','#b91c1c'],['RADIO SALIDA','#6d28d9'],['RADIO INTERMEDIO','#6d28d9'],['RADIO LLEGADA','#6d28d9'],['PUNTO INTERMEDIO','#334155'],['PASO CARRETERA','#334155'],['ZONA DE PÚBLICO','#334155'],['ZONA PROHIBIDO PÚBLICO','#334155']];
+const RB=['CRUCE','PELIGRO','AVISO'], UN='SIN CLASIFICAR', KEY='rec_rallyges_v1';
+const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let R=null, mode='co', state='idle', last=null, lastAt=0, lastSave=0;
+
+/* almacenamiento: lista de recorridos en el móvil */
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))||[]}catch(e){return[]}};
+function save(){if(!R)return;lastSave=Date.now();try{const L=load().filter(x=>x.id!==R.id);L.unshift(R);localStorage.setItem(KEY,JSON.stringify(L))}catch(e){warn('No queda sitio en el móvil: exporta el KML cuanto antes.')}}
+
+const dist=(a,b)=>{const k=Math.PI/180,x=(b[1]-a[1])*k*Math.cos((a[0]+b[0])*k/2),y=(b[0]-a[0])*k;return Math.hypot(x,y)*6371000};
+const kms=m=>(m/1000).toFixed(2).replace('.',',');
+const total=()=>R.segs.reduce((a,s)=>a+s.reduce((b,p,i)=>b+(i?dist(s[i-1],p):0),0),0);
+const show=id=>{document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===id));scrollTo(0,0)};
+let toastT;function toast(t,bad){const e=$('#toast');e.textContent=t;e.style.background=bad?'#b91c1c':'#16a34a';e.style.display='block';clearTimeout(toastT);toastT=setTimeout(()=>e.style.display='none',1800)}
+function warn(t){const e=$('#warn');e.textContent=t||'';e.style.display=t?'block':'none'}
+
+/* GPS: lecturas encadenadas con getCurrentPosition, como en el tracker (sin watchPosition) */
+function poll(){if(!navigator.geolocation){$('#gps0').textContent='No disponible';return}
+ navigator.geolocation.getCurrentPosition(p=>{fix(p);setTimeout(poll,700)},e=>{const t=e.code===1?'Permiso denegado':'Sin señal';$('#gps0').textContent=t;$('#gps1').textContent=t;setTimeout(poll,e.code===1?5000:1000)},{enableHighAccuracy:true,timeout:10000,maximumAge:0})}
+function fix(pos){const c=pos.coords,acc=Math.round(c.accuracy),p=[+c.latitude.toFixed(6),+c.longitude.toFixed(6)];
+ const q=acc<=10?'Bueno':acc<=30?'Regular':'Malo',col=acc<=10?'#4ade80':acc<=30?'#fbbf24':'#f87171';
+ for(const id of['#gps0','#gps1']){$(id).textContent=(id==='#gps0'?q+' · ':'GPS ')+'±'+acc+' m';$(id).style.color=col}
+ if(acc>30)return;
+ const now=Date.now();last=p;lastAt=now;
+ if(state!=='rec')return;
+ const s=R.segs[R.segs.length-1],prev=s[s.length-1];
+ if(prev){const d=dist(prev,p);if(d<4)return;if(d>100&&d/Math.max(1,(now-R.t)/1000)>70)return}
+ s.push(c.altitude==null?p:[p[0],p[1],Math.round(c.altitude)]);R.t=now;
+ $('#km').textContent=$('#svKm').textContent=kms(total());
+ if(now-lastSave>5000)save()}
+
+/* pantalla siempre encendida: wake lock con reintento y vídeo de respaldo (método del tracker) */
+let wake=null,video=null;
+function wakeInfo(ok,t){$('#wake0').textContent=t;$('#wake0').style.color=ok?'#4ade80':'#f87171'}
+function startVideo(){try{if(!video){video=document.createElement('video');video.setAttribute('playsinline','');video.setAttribute('muted','');video.muted=true;video.loop=true;video.style.cssText='position:fixed;width:1px;height:1px;opacity:0.01;pointer-events:none;left:0;top:0';video.src=WAKE_MP4;document.body.appendChild(video)}
+ const p=video.play();if(p&&p.then)p.then(()=>wakeInfo(true,'Siempre encendida')).catch(()=>wakeInfo(false,'Se apagará'))}catch(e){wakeInfo(false,'Se apagará')}}
+async function requestWake(){if(document.visibilityState!=='visible'||(wake&&!wake.released))return;
+ try{if(!('wakeLock' in navigator))throw 0;wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>setTimeout(requestWake,500));wakeInfo(true,'Siempre encendida')}catch(e){startVideo()}}
+let hidAt=0;
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'){hidAt=Date.now();save();return}
+ requestWake();if(video&&video.paused)startVideo();
+ if(state==='rec'&&hidAt&&Date.now()-hidAt>5000){const s=Math.round((Date.now()-hidAt)/1000);warn('La app ha estado '+s+' s en segundo plano: ahí falta recorrido. (Toca para quitar)');R.gaps=(R.gaps||0)+1}});
+$('#warn').onclick=()=>warn('');
+addEventListener('pagehide',save);
+
+/* grabación */
+function setMode(m){mode=m;$('#mSolo').classList.toggle('on2',m==='solo');$('#mCo').classList.toggle('on2',m==='co')}
+$('#mSolo').onclick=()=>setMode('solo');$('#mCo').onclick=()=>setMode('co');setMode('co');
+function screen1(){const solo=R.mode==='solo';$('#s1').classList.toggle('solo',solo);
+ $('#title').textContent='● '+(R.sec||'RECORRIDO')+(solo?' · SOLO':' · COPILOTO');
+ $('#quick').style.display=solo?'':'none';$('#rb').style.display=$('#rbT').style.display=solo?'none':'';
+ const list=solo?MAIN.slice(0,4):MAIN;$('#marks').className=solo?'g2':'g3';
+ $('#marks').innerHTML=list.map(([t,c])=>`<button data-t="${t}" style="background:${c}">${t}</button>`).join('')+(solo?'':'<button id="bOtro" style="background:#f8fafc;color:#0f172a">OTRO…</button>');
+ $('#marks').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>mark(b.dataset.t));
+ if(!solo)$('#bOtro').onclick=()=>{const p=here();if(p)pickType(t=>mark(t,p))};
+ $('#km').textContent=$('#svKm').textContent=kms(total());$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO';warn('');show('s1')}
+$('#rb').innerHTML=RB.map(t=>`<button data-t="${t}" style="background:${t==='PELIGRO'?'#fbbf24;color:#111':'#475569'}">${t}</button>`).join('');
+$('#rb').querySelectorAll('button').forEach(b=>b.onclick=()=>mark(b.dataset.t));
+function here(){if(!last||Date.now()-lastAt>8000){toast('Sin posición GPS: no se ha marcado',true);return null}return{p:last,m:Math.round(total()),t:Date.now()}}
+function mark(type,at){const h=at||here();if(!h)return;R.marks.push({...h,type,note:''});save();toast('✓ '+type+' · km '+kms(h.m))}
+$('#quick').onclick=()=>mark(UN);
+$('#bUndo').onclick=()=>{const m=R.marks[R.marks.length-1];if(!m)return toast('No hay marcas',true);if(confirm('¿Quitar la marca '+m.type+' (km '+kms(m.m)+')?')){R.marks.pop();save()}};
+$('#bRec').onclick=()=>{R={id:Date.now(),ev:$('#ev').value.trim(),sec:$('#sec').value.trim(),mode,segs:[[]],marks:[],t:Date.now()};state='rec';requestWake();screen1();save()};
+$('#bPause').onclick=()=>{if(state==='rec'){state='pause';$('#bPause').textContent='▶ Reanudar';$('#svState').textContent='⏸ EN PAUSA'}else{state='rec';R.segs.push([]);R.t=Date.now();$('#bPause').textContent='Pausa';$('#svState').textContent='● GRABANDO'}save()};
+$('#bEnd').onclick=()=>{if(confirm('¿Terminar la grabación?'))review()};
+$('#bDark').onclick=()=>$('#saver').style.display='flex';
+$('#saver').onclick=()=>$('#saver').style.display='none';
+
+/* lista completa de tipos */
+let picked=null;
+function fill(q){$('#otroList').innerHTML=[...TYPES,...RB].filter(t=>t.toLowerCase().includes(q.toLowerCase())).map(t=>`<button>${esc(t)}</button>`).join('');
+ $('#otroList').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#otro').style.display='none';picked(b.textContent)})}
+function pickType(f){picked=f;$('#q').value='';fill('');$('#otro').style.display='flex'}
+$('#q').oninput=()=>fill($('#q').value);$('#bX').onclick=()=>$('#otro').style.display='none';
+
+/* revisión */
+let map,layer;
+function review(){state='idle';save();show('s2');$('#rtitle').textContent=(R.sec||'Recorrido')+' · '+kms(total())+' km · '+R.marks.length+' puntos';
+ const opts=t=>[UN,...TYPES,...RB].map(o=>`<option ${o===t?'selected':''}>${esc(o)}</option>`).join('');
+ $('#list').innerHTML=(R.gaps?`<div class="item un">Hubo ${R.gaps} corte(s) por estar la app en segundo plano: revisa el trazado.</div>`:'')+R.marks.map((m,i)=>`<div class="item${m.type===UN?' un':''}"><div class="row"><strong>${i+1} · km ${kms(m.m)}</strong><button class="ghost" data-d="${i}" style="min-height:40px;padding:0 12px">Quitar</button></div><select data-s="${i}">${opts(m.type)}</select><input type="text" data-n="${i}" value="${esc(m.note)}" placeholder="Texto / nota del punto"></div>`).join('');
+ $('#list').querySelectorAll('[data-s]').forEach(e=>e.onchange=()=>{R.marks[e.dataset.s].type=e.value;save();review()});
+ $('#list').querySelectorAll('[data-n]').forEach(e=>e.onchange=()=>{R.marks[e.dataset.n].note=e.value.trim();save()});
+ $('#list').querySelectorAll('[data-d]').forEach(e=>e.onclick=()=>{if(confirm('¿Quitar este punto?')){R.marks.splice(e.dataset.d,1);save();review()}});
+ draw()}
+function draw(){if(!window.L){$('#map').textContent='Sin conexión: el mapa no se puede mostrar, el KML sí se exporta.';return}
+ if(!map){map=L.map('map');L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}).addTo(map)}
+ layer&&layer.remove();layer=L.featureGroup().addTo(map);
+ R.segs.forEach(s=>s.length&&L.polyline(s.map(p=>[p[0],p[1]]),{color:'#dc2626',weight:4}).addTo(layer));
+ R.marks.forEach((m,i)=>L.circleMarker(m.p,{radius:8,color:'#fff',fillColor:m.type===UN?'#fbbf24':'#2563eb',fillOpacity:1}).bindTooltip((i+1)+' '+m.type).addTo(layer));
+ setTimeout(()=>{map.invalidateSize();if(layer.getLayers().length)map.fitBounds(layer.getBounds(),{padding:[20,20],maxZoom:17});else map.setView(last||[40,-4],last?15:5)},50)}
+$('#bCont').onclick=()=>{state='rec';R.segs.push([]);R.t=Date.now();requestWake();screen1()};
+$('#bNew').onclick=()=>{R=null;list();show('s0')};
+
+/* KML: los nombres son los que reconocen el roadbook y el importador */
+function names(marks){const n={};let ch=0;return marks.map(m=>{if(m.type==='CONTROL HORARIO')return'CH '+(++ch);n[m.type]=(n[m.type]||0)+1;return m.type+(marks.filter(x=>x.type===m.type).length>1?' '+n[m.type]:'')})}
+function kml(onlyZones){const marks=[...R.marks].sort((a,b)=>a.t-b.t).filter(m=>!onlyZones||!RB.includes(m.type)),N=names(marks),title=[R.ev,R.sec].filter(Boolean).join(' · ')||'Recorrido';
+ const line=R.segs.flat().map(p=>p[1]+','+p[0]+','+(p[2]||0)).join(' ');
+ return `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(title)}</name>\n<Style id="r"><LineStyle><color>ff0000ff</color><width>4</width></LineStyle></Style>\n<Placemark><name>${esc(R.sec||'RECORRIDO')}</name><styleUrl>#r</styleUrl><LineString><tessellate>1</tessellate><coordinates>${line}</coordinates></LineString></Placemark>\n`+marks.map((m,i)=>`<Placemark><name>${esc(N[i])}</name>${m.note?`<description>${esc(m.note)}</description>`:''}<Point><coordinates>${m.p[1]},${m.p[0]},0</coordinates></Point></Placemark>\n`).join('')+'</Document></kml>'}
+async function exportKml(only){if(R.segs.flat().length<2)return toast('No hay recorrido grabado',true);
+ const pend=R.marks.filter(m=>m.type===UN).length;if(pend&&!confirm('Quedan '+pend+' puntos sin clasificar. ¿Exportar igualmente?'))return;
+ const name=((R.sec||R.ev||'recorrido').replace(/[^\p{L}\p{N} _-]+/gu,' ').trim()||'recorrido')+(only?' zonas':'')+'.kml',file=new File([kml(only)],name,{type:'application/vnd.google-earth.kml+xml'});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.appendChild(a);a.click();a.remove()}
+$('#bKml').onclick=()=>exportKml(false);$('#bKmlZ').onclick=()=>exportKml(true);
+
+/* inicio */
+function list(){const L_=load();$('#saved').innerHTML=L_.length?'<div class="muted" style="margin:6px 0">Guardados en este móvil</div>'+L_.map((r,i)=>`<div class="row" style="margin-bottom:8px"><button class="ghost" data-o="${i}" style="flex:1">${esc(r.sec||r.ev||'Recorrido')} · ${new Date(r.id).toLocaleDateString('es-ES')}</button><button class="ghost" data-x="${i}" style="padding:0 12px">Borrar</button></div>`).join(''):'';
+ $('#saved').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{R=L_[b.dataset.o];review()});
+ $('#saved').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const r=L_[b.dataset.x];if(confirm('¿Borrar del móvil "'+(r.sec||r.ev||'Recorrido')+'"? No se puede deshacer.')){try{localStorage.setItem(KEY,JSON.stringify(load().filter(x=>x.id!==r.id)))}catch(e){}list()}})}
+list();requestWake();document.addEventListener('click',requestWake);poll();
+</script></body></html>
