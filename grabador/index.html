@@ -67,7 +67,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
  <div style="flex:1"></div>
- <div class="muted" style="text-align:center">Versión 10 · catálogo de señales</div>
+ <div class="muted" style="text-align:center">Versión 11 · un solo KML</div>
  <button class="big" id="bRec">● GRABAR</button>
  <div id="saved"></div>
 </section>
@@ -84,7 +84,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div id="live"></div>
  <button id="quick">MARCA<br>RÁPIDA</button>
  <div class="g3" id="marks"></div>
- <div class="muted" id="rbT">SOLO ROADBOOK (viñeta, no es zona)</div>
+ <div class="muted" id="rbT">SOLO ROADBOOK (viñeta, no crea zona)</div>
  <div class="g3" id="rb"></div>
  <button class="sgb" id="bSign">🚸 SEÑAL DE TRÁFICO</button>
  <div class="g2"><button class="ghost" id="bUndo">Deshacer última marca</button><button class="ghost" id="bCut" style="border-color:#fbbf24;color:#fbbf24">✂ Recortar desde aquí</button></div>
@@ -100,8 +100,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div id="list"></div>
  <button class="ghost" id="bFotos" style="display:none"></button>
  <button id="bKml" style="height:64px;background:#fbbf24;color:#111;font-size:18px">Exportar KML del sector</button>
- <button class="ghost" id="bKmlZ">KML solo zonas (sin cruces ni avisos)</button>
- <div class="g2"><button class="ghost" id="bCont">Seguir grabando</button><button class="ghost" id="bNew">Volver al inicio</button></div>
+  <div class="g2"><button class="ghost" id="bCont">Seguir grabando</button><button class="ghost" id="bNew">Volver al inicio</button></div>
 </section>
 
 <div id="signs"><div class="row"><h1 style="font-size:20px" id="sgT">Señal</h1><button class="ghost" id="sgX" style="padding:0 16px">Cerrar</button></div><div id="sgList"></div></div>
@@ -338,7 +337,7 @@ async function exportKml(only){if(R.segs.flat().length<2)return toast('No hay re
  share(kml(only),(clean([R.ev,R.sec].filter(Boolean).join(' - '))||'recorrido')+(only?' zonas':'')+'.kml')}
 $('#bFotos').onclick=async()=>{if(navigator.canShare&&navigator.canShare({files:fotos})){try{await navigator.share({files:fotos});return}catch(e){if(e.name==='AbortError')return}}
  for(const f of fotos){const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.appendChild(a);a.click();a.remove()}};
-$('#bKml').onclick=()=>exportKml(false);$('#bKmlZ').onclick=()=>exportKml(true);
+$('#bKml').onclick=()=>exportKml(false);
 
 /* inicio */
 function list(){const L_=load(),G=rallies();$('#evL').innerHTML=[...new Set(L_.map(r=>r.ev).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join('');$('#saved').innerHTML=L_.length?'<div class="muted" style="margin:6px 0">Guardados en este móvil</div>'+L_.map((r,i)=>`<div class="row" style="margin-bottom:8px"><button class="ghost" data-o="${i}" style="flex:1">${esc([r.ev,r.sec].filter(Boolean).join(' · ')||'Recorrido')} · ${new Date(r.id).toLocaleDateString('es-ES')}</button><button class="ghost" data-x="${i}" style="padding:0 12px">Borrar</button></div>`).join('')+G.map((x,i)=>`<button class="ghost" data-r="${i}" style="width:100%;margin-bottom:8px">Exportar rally completo: ${esc(x.ev)} (${x.secs.length} sector${x.secs.length>1?'es':''}${x.rep?', vale la última grabación':''})</button>`).join(''):'';
