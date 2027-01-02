@@ -25,6 +25,8 @@ button.on2{outline:3px solid #fbbf24}
 #quick{height:170px;font-size:34px;background:#f8fafc;color:#0f172a}
 button.ic{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#1e293b;min-width:0;min-height:92px;padding:6px 3px;font-size:11px;line-height:1.15;text-align:center}
 button.ic img{width:48px;height:48px;object-fit:contain}
+button.ic.fav{outline:3px solid #fbbf24;outline-offset:-3px;position:relative}
+button.ic.fav b{position:absolute;top:5px;left:7px;color:#fbbf24;font-size:13px}
 button.ic span{max-width:100%;overflow-wrap:anywhere}
 .solo #marks button{min-height:104px;font-size:13px}
 .solo button.ic img{width:58px;height:58px}
@@ -71,7 +73,8 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
  <div style="flex:1"></div>
- <div class="muted" style="text-align:center">Versión 12 · zonas con iconos</div>
+ <div class="muted" style="text-align:center">Versión 13 · botones favoritos</div>
+ <button class="ghost" data-fav>★ Elegir botones de la primera pantalla</button>
  <button class="big" id="bRec">● GRABAR</button>
  <div id="saved"></div>
 </section>
@@ -90,6 +93,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g3" id="marks"></div>
  <div class="muted" id="rbT">SOLO ROADBOOK (viñeta, no crea zona)</div>
  <div class="g3" id="rb"></div>
+ <button class="ghost" data-fav>★ Elegir botones</button>
  <button class="sgb" id="bSign">🚸 SEÑAL DE TRÁFICO</button>
  <div class="g2"><button class="ghost" id="bUndo">Deshacer última marca</button><button class="ghost" id="bCut" style="border-color:#fbbf24;color:#fbbf24">✂ Recortar desde aquí</button></div>
  <button class="ghost" id="bUncut" style="display:none">↩ Deshacer el recorte</button>
@@ -109,7 +113,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
 
 <div id="signs"><div class="row"><h1 style="font-size:20px" id="sgT">Señal</h1><button class="ghost" id="sgX" style="padding:0 16px">Cerrar</button></div><div id="sgList"></div></div>
 <div id="pin"><div style="font-size:24px;color:#fbbf24;font-weight:800">RALLYGES RECORDER</div><div>Introduce el PIN</div><input id="pinI" type="password" inputmode="numeric" autocomplete="off" maxlength="8"><button id="pinB" class="big" style="width:180px;min-height:56px">Entrar</button><div id="pinM" style="color:#f87171"></div></div>
-<div id="otro"><div class="row"><h1 style="font-size:20px">Tipo de punto</h1><button class="ghost" id="bX" style="padding:0 16px">Cerrar</button></div><input type="text" id="q" placeholder="Buscar…"><div id="otroList"></div></div>
+<div id="otro"><div class="row"><h1 id="otroT" style="font-size:20px">Tipo de punto</h1><button class="ghost" id="bX" style="padding:0 16px">Cerrar</button></div><input type="text" id="q" placeholder="Buscar…"><div class="g2" id="favBar" style="display:none"><button class="ghost" id="favNone">Quitar todos</button><button class="ghost" id="favDef">Los de fábrica</button></div><div id="otroList"></div></div>
 <div id="toast"></div><input type="file" id="cam" accept="image/*" capture="environment" hidden>
 <div id="saver"><b id="svState">● GRABANDO</b><div id="svKm"></div><div>Toca la pantalla para volver</div></div>
 
@@ -240,13 +244,18 @@ $('#mSolo').onclick=()=>setMode('solo');$('#mCo').onclick=()=>setMode('co');setM
 function screen1(){const solo=R.mode==='solo';$('#s1').classList.toggle('solo',solo);
  $('#title').textContent='● '+(R.sec||'RECORRIDO')+(solo?' · SOLO':' · COPILOTO');
  $('#quick').style.display=solo?'':'none';$('#rb').style.display=$('#rbT').style.display=solo?'none':'';
- const list=solo?MAIN.slice(0,4):MAIN;$('#marks').className=solo?'g2':'g3';
- $('#marks').innerHTML=list.map(([t])=>`<button class="ic" data-t="${t}">${icb(t)}</button>`).join('')+(solo?'':'<button id="bOtro" class="ic" style="background:#f8fafc;color:#0f172a;font-size:18px">OTRO…</button>');
- $('#marks').querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>mark(b.dataset.t));
- if(!solo)$('#bOtro').onclick=()=>{const p=here();if(p)pickType(t=>mark(t,p))};
+ paintMarks();
  $('#km').textContent=$('#svKm').textContent=kms(total());$('#bPause').textContent='Pausa';$('#cfgP').style.display='none';$('#svState').textContent='● GRABANDO';$('#rname').textContent=R.ev||'';warn('');bak=null;$('#bUncut').style.display='none';show('s1');if(lmap)lmap.invalidateSize();recList()}
-$('#rb').innerHTML=RB.map(t=>`<button class="ic" data-t="${t}">${icb(t)}</button>`).join('');
-$('#rb').querySelectorAll('button').forEach(b=>b.onclick=()=>mark(b.dataset.t));
+/* favoritos: los botones de la primera pantalla, en el orden en que se eligen (se guardan en el móvil) */
+const DEF=[...MAIN.map(x=>x[0]),...RB];
+let favs=DEF;try{const f=JSON.parse(localStorage.getItem('rec_fav'));if(Array.isArray(f))favs=f.filter(t=>TYPES.includes(t)||RB.includes(t))}catch(e){}
+function paintMarks(){const solo=R&&R.mode==='solo',main=favs.filter(t=>!RB.includes(t)),road=favs.filter(t=>RB.includes(t)),btn=t=>`<button class="ic" data-t="${t}">${icb(t)}</button>`;
+ $('#marks').className=solo?'g2':'g3';
+ $('#marks').innerHTML=(solo?main.slice(0,4):main).map(btn).join('')+(solo?'':'<button id="bOtro" class="ic" style="background:#f8fafc;color:#0f172a;font-size:18px">OTRO…</button>');
+ $('#rb').innerHTML=road.map(btn).join('');
+ $('#rb').style.display=$('#rbT').style.display=solo||!road.length?'none':'';
+ document.querySelectorAll('#marks [data-t],#rb [data-t]').forEach(b=>b.onclick=()=>mark(b.dataset.t));
+ if(!solo)$('#bOtro').onclick=()=>{const p=here();if(p)pickType(t=>mark(t,p))}}
 function here(){if(!last||Date.now()-lastAt>8000){toast('Sin posición GPS: no se ha marcado',true);return null}return{p:last,m:Math.round(total()),t:Date.now()}}
 function mark(type,at){const h=at||here();if(!h)return;R.marks.push({...h,type,note:''});save();recList();toast('✓ '+type+' · km '+kms(h.m))}
 $('#quick').onclick=()=>mark(UN);
@@ -298,11 +307,16 @@ $('#bDark').onclick=()=>$('#saver').style.display='flex';
 $('#saver').onclick=()=>$('#saver').style.display='none';
 
 /* lista completa de tipos */
-let picked=null;
-function fill(q){$('#otroList').innerHTML=[...TYPES,...RB].filter(t=>t.toLowerCase().includes(q.toLowerCase())).map(t=>`<button class="ic" data-t="${t}">${icb(t)}</button>`).join('');
- $('#otroList').querySelectorAll('button').forEach(b=>b.onclick=()=>{$('#otro').style.display='none';picked(b.dataset.t)})}
-function pickType(f){picked=f;$('#q').value='';fill('');$('#otro').style.display='flex'}
-$('#q').oninput=()=>fill($('#q').value);$('#bX').onclick=()=>$('#otro').style.display='none';
+let picked=null,edit=false,top=[];
+function fill(q){$('#otroList').innerHTML=(edit?[...top,...[...TYPES,...RB].filter(t=>!top.includes(t))]:[...TYPES,...RB]).filter(t=>t.toLowerCase().includes(q.toLowerCase())).map(t=>{const i=edit?favs.indexOf(t):-1;return`<button class="ic${i<0?'':' fav'}" data-t="${t}">${i<0?'':`<b>${i+1}</b>`}${icb(t)}</button>`}).join('');
+ $('#otroList').querySelectorAll('button').forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(!edit){$('#otro').style.display='none';return picked(t)}
+  favs=favs.includes(t)?favs.filter(x=>x!==t):[...favs,t];saveFav();const y=$('#otroList').scrollTop;fill($('#q').value);$('#otroList').scrollTop=y})}
+function saveFav(){try{localStorage.setItem('rec_fav',JSON.stringify(favs))}catch(e){}}
+function openList(e){edit=e;top=[...favs];$('#q').value='';$('#otroT').textContent=e?'Toca para poner o quitar':'Tipo de punto';$('#bX').textContent=e?'Listo':'Cerrar';$('#favBar').style.display=e?'':'none';fill('');$('#otroList').scrollTop=0;$('#otro').style.display='flex'}
+function pickType(f){picked=f;openList(false)}
+document.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>openList(true));
+$('#favNone').onclick=()=>{favs=[];saveFav();fill($('#q').value)};$('#favDef').onclick=()=>{favs=DEF;saveFav();fill($('#q').value)};
+$('#q').oninput=()=>fill($('#q').value);$('#bX').onclick=()=>{$('#otro').style.display='none';if(edit&&R)paintMarks()};
 
 /* revisión */
 let map,layer;
