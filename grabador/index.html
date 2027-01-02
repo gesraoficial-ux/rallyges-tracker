@@ -75,7 +75,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
  <div style="flex:1"></div>
- <div class="muted" style="text-align:center">Versión 15 · filtro GPS más estricto</div>
+ <div class="muted" style="text-align:center">Versión 16 · sin picos ni puntos parado</div>
  <button class="ghost" data-fav>★ Elegir botones de la primera pantalla</button>
  <button class="big" id="bRec">● GRABAR</button>
  <div id="saved"></div>
@@ -184,6 +184,13 @@ function rara(pos,p,acc,now){if(lastTs&&pos.timestamp<=lastTs)return true;
  if(d>10&&R&&R.segs.flat().slice(-60).some(x=>x[0]===p[0]&&x[1]===p[1]))return true;
  const s=pos.coords.speed,v=s==null&&lastV==null?50:Math.max(s||0,lastV||0)+5;
  return d>Math.max(25,v*dt*1.3+acc)}
+/* quita picos de ida y vuelta (giro de más de 110° con tramos de menos de 20 m). Máx. 3 seguidos,
+   para no comerse el camino si de verdad se da la vuelta */
+let picos=0;
+function pico(s,p){let hubo=false;while(s.length>1&&picos<3){const a=s[s.length-2],b=s[s.length-1],k=Math.cos(b[0]*Math.PI/180),
+  x=(b[1]-a[1])*k,y=b[0]-a[0],u=(p[1]-b[1])*k,v=p[0]-b[0],giro=Math.abs(Math.atan2(x*v-y*u,x*u+y*v))*180/Math.PI;
+  if(giro<=110||Math.min(dist(a,b),dist(b,p))>=20)break;s.pop();picos++;hubo=true}
+ if(!hubo&&s.length>1)picos=0}
 setInterval(()=>{if(state==='rec'&&Date.now()-lastAt>8000){gpsAviso=true;warn('Sin señal GPS buena'+(badAcc>MAXACC?' (±'+badAcc+' m)':'')+': ahora mismo NO se está grabando.')}},2000);
 function fix(pos){const c=pos.coords,acc=Math.round(c.accuracy),p=[+c.latitude.toFixed(6),+c.longitude.toFixed(6)];
  const q=acc<=10?'Bueno':acc<=MAXACC?'Regular':'Malo',col=acc<=10?'#4ade80':acc<=MAXACC?'#fbbf24':'#f87171';
@@ -195,7 +202,10 @@ function fix(pos){const c=pos.coords,acc=Math.round(c.accuracy),p=[+c.latitude.t
  if(state==='pause'){live();const e=R.segs.flat().pop();if(e){const d=Math.round(dist(e,p));$('#lastM').textContent='⏸ EN PAUSA · a '+d+' m de donde paraste'+(d<=25?' ✓':'')}}
  if(state!=='rec')return;
  const s=R.segs[R.segs.length-1],prev=s[s.length-1];
- if(prev){const d=dist(prev,p);if(d<minD)return}
+ if(prev){const d=dist(prev,p);if(d<minD)return;
+  /* parado: el GPS baila, no se añade al recorrido (marcar puntos sigue funcionando) */
+  if(c.speed!=null&&c.speed>=0&&c.speed<1)return}
+ pico(s,p);
  curva(s,p);
  s.push(c.altitude==null?p:[p[0],p[1],Math.round(c.altitude)]);R.t=now;
  $('#km').textContent=$('#svKm').textContent=kms(total());live();
