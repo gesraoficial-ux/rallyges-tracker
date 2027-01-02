@@ -27,6 +27,8 @@ button.ic{display:flex;flex-direction:column;align-items:center;justify-content:
 button.ic img{width:48px;height:48px;object-fit:contain}
 button.ic.fav{outline:3px solid #fbbf24;outline-offset:-3px;position:relative}
 button.ic.fav b{position:absolute;top:5px;left:7px;color:#fbbf24;font-size:13px}
+.mfs{display:grid;grid-template-columns:1fr 1fr;gap:6px}.mfs:empty{display:none}
+.mf{position:relative}.mf img{width:100%;border-radius:8px;display:block}.mf b{position:absolute;left:6px;top:4px;color:#fbbf24;text-shadow:0 0 4px #000}.mf button{position:absolute;right:4px;top:4px;min-height:32px;width:32px;background:#000a}
 button.ic span{max-width:100%;overflow-wrap:anywhere}
 .solo #marks button{min-height:104px;font-size:13px}
 .solo button.ic img{width:58px;height:58px}
@@ -73,7 +75,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
  <div style="flex:1"></div>
- <div class="muted" style="text-align:center">Versión 13 · botones favoritos</div>
+ <div class="muted" style="text-align:center">Versión 14 · varias fotos por punto</div>
  <button class="ghost" data-fav>★ Elegir botones de la primera pantalla</button>
  <button class="big" id="bRec">● GRABAR</button>
  <div id="saved"></div>
@@ -212,21 +214,28 @@ function live(){if(state==='idle'||!R)return;const N=names([...R.marks]),t=total
  R.marks.forEach((x,i)=>L.circleMarker(x.p,{radius:7,color:'#fff',weight:2,fillColor:'#2563eb',fillOpacity:1}).bindTooltip(N[i],{permanent:i===R.marks.length-1,direction:'top'}).addTo(lg));
  if(last)L.circleMarker(last,{radius:9,color:'#fff',weight:3,fillColor:'#16a34a',fillOpacity:1}).addTo(lg);
  if(whole&&lg.getLayers().length)lmap.fitBounds(lg.getBounds(),{padding:[25,25],maxZoom:17,animate:false});else if(last)lmap.setView(last,16,{animate:false})}
-function recList(){const N=names([...R.marks]);$('#recList').innerHTML=R.marks.length?R.marks.map((m,i)=>`<div><b>km ${kms(m.m)}</b><span>${ICO[m.type]?`<img class="mini" src="${ICO[m.type]}" alt="">`:''}${esc(N[i])}${m.note?`<br><small class="muted">${esc(m.note)}</small>`:''}</span><span class="muted">+${kms(Math.max(0,m.m-(i?R.marks[i-1].m:0)))}</span><button data-f="${i}" ${m.foto?'style="background:#15803d"':''}>📷</button><button data-c="${i}" ${m.note?'style="background:#15803d"':''}>💬</button></div>`).reverse().join(''):'<div><span></span><span>Todavía ninguno</span></div>';
+function recList(){const N=names([...R.marks]);$('#recList').innerHTML=R.marks.length?R.marks.map((m,i)=>`<div><b>km ${kms(m.m)}</b><span>${ICO[m.type]?`<img class="mini" src="${ICO[m.type]}" alt="">`:''}${esc(N[i])}${m.note?`<br><small class="muted">${esc(m.note)}</small>`:''}</span><span class="muted">+${kms(Math.max(0,m.m-(i?R.marks[i-1].m:0)))}</span><button data-f="${i}" ${m.foto?'style="background:#15803d"':''}>📷${claves(m,R.id).length>1?claves(m,R.id).length:''}</button><button data-c="${i}" ${m.note?'style="background:#15803d"':''}>💬</button></div>`).reverse().join(''):'<div><span></span><span>Todavía ninguno</span></div>';
  $('#recList').querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>foto(R.marks[b.dataset.f]));$('#recList').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>nota(R.marks[b.dataset.c]));
- const u=R.marks[R.marks.length-1];$('#bFoto').textContent=u&&u.foto?'📷 Foto ✓ (repetir)':'📷 Foto del punto';$('#bNota').textContent=u&&u.note?'💬 Nota ✓':'💬 Nota del punto';live()}
+ const u=R.marks[R.marks.length-1];$('#bFoto').textContent=u&&u.foto?'📷 Otra foto ('+claves(u,R.id).length+')':'📷 Foto del punto';$('#bNota').textContent=u&&u.note?'💬 Nota ✓':'💬 Nota del punto';live()}
 
 /* notas y fotos: las fotos van a IndexedDB (no caben en localStorage) */
 const idb=()=>new Promise((ok,ko)=>{const q=indexedDB.open('rec_fotos',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>ok(q.result);q.onerror=()=>ko(q.error)});
 const fotoDB=async(mode,fn)=>{const db=await idb();return new Promise((ok,ko)=>{const t=db.transaction('f',mode),q=fn(t.objectStore('f'));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>ko(t.error)})};
 let target=null;
+/* varias fotos por punto: m.ph = claves en orden (la primera es la que coge el roadbook si se suben en ese orden) */
+const claves=(m,id)=>m.ph||(m.foto?[id+'_'+m.t]:[]);
 function foto(m){if(!m)return toast('Marca primero un punto',true);target={m,id:R.id};$('#cam').value='';$('#cam').click()}
 function nota(m){if(!m)return toast('Marca primero un punto',true);const t=prompt('Nota de '+m.type+' (km '+kms(m.m)+')',m.note||'');if(t===null)return;m.note=t.trim();save();recList()}
 $('#bFoto').onclick=()=>foto(R.marks[R.marks.length-1]);$('#bNota').onclick=()=>nota(R.marks[R.marks.length-1]);
-$('#cam').onchange=async()=>{const f=$('#cam').files[0];if(!f||!target)return;const {m,id}=target;try{const img=await createImageBitmap(f),k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85));await fotoDB('readwrite',s=>s.put(b,id+'_'+m.t));m.foto=true;save();if($('#s2').classList.contains('on')){const i=R.marks.indexOf(m),b=$(`#list [data-p="${i}"]`);if(b)b.textContent='📷 Repetir foto';loadFotos()}else recList();toast('✓ Foto en '+m.type)}catch(e){toast('No se ha podido guardar la foto',true)}};
+$('#cam').onchange=async()=>{const f=$('#cam').files[0];if(!f||!target)return;const {m,id}=target;try{const img=await createImageBitmap(f),k=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);const b=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85));const key=id+'_'+m.t+'_'+Date.now();await fotoDB('readwrite',s=>s.put(b,key));m.ph=[...claves(m,id),key];m.foto=true;save();if($('#s2').classList.contains('on')){const b=$(`#list [data-p="${R.marks.indexOf(m)}"]`);if(b)b.textContent='📷 Añadir otra foto';loadFotos()}else recList();toast('✓ Foto '+m.ph.length+' en '+m.type)}catch(e){toast('No se ha podido guardar la foto',true)}};
 let fotos=[];
-async function loadFotos(){const r=R,N=names([...r.marks]),out=[];for(const [i,m] of r.marks.entries()){if(!m.foto)continue;try{const b=await fotoDB('readonly',s=>s.get(r.id+'_'+m.t));if(b){const im=$(`#list [data-img="${i}"]`);if(im){im.src=URL.createObjectURL(b);im.style.display='block'}}
- if(b)out.push(new File([b],clean([r.ev,r.sec].join(' - '))+' - km '+kms(m.m).replace(',','_')+' '+clean(N[i])+'.jpg',{type:'image/jpeg'}))}catch(e){}}
+let pintando=0;
+async function loadFotos(){const r=R,N=names([...r.marks]),out=[],v=++pintando;for(const [i,m] of r.marks.entries()){const box=$(`#list [data-img="${i}"]`),K=claves(m,r.id);if(box)box.innerHTML='';
+ for(const [n,key] of K.entries()){try{const b=await fotoDB('readonly',s=>s.get(key));if(!b||v!==pintando)continue;
+  if(box){const d=document.createElement('div');d.className='mf';d.innerHTML=`<img alt="foto ${n+1}"><b>${n+1}</b><button aria-label="Borrar foto ${n+1}">✕</button>`;d.querySelector('img').src=URL.createObjectURL(b);
+   d.querySelector('button').onclick=()=>{if(!confirm('¿Borrar la foto '+(n+1)+' de este punto?'))return;m.ph=claves(m,r.id).filter(x=>x!==key);m.foto=m.ph.length>0;save();fotoDB('readwrite',s=>s.delete(key)).catch(()=>{});review()};box.appendChild(d)}
+  out.push(new File([b],clean([r.ev,r.sec].join(' - '))+' - km '+kms(m.m).replace(',','_')+' '+clean(N[i])+(K.length>1?' foto '+(n+1):'')+'.jpg',{type:'image/jpeg'}))}catch(e){}}}
+ if(v!==pintando)return;
  if(r!==R)return;fotos=out;$('#bFotos').style.display=out.length?'':'none';$('#bFotos').textContent='📷 Exportar fotos ('+out.length+')'}
 
 /* grabación */
@@ -322,7 +331,7 @@ $('#q').oninput=()=>fill($('#q').value);$('#bX').onclick=()=>{$('#otro').style.d
 let map,layer;
 function review(){state='idle';save();show('s2');$('#rtitle').textContent=(R.sec||'Recorrido')+' · '+kms(total())+' km · '+R.marks.length+' puntos';
  const opts=t=>[UN,...TYPES,...RB,...(SG.parse(t)?[t]:[])].map(o=>`<option ${o===t?'selected':''}>${esc(o)}</option>`).join('');
- $('#list').innerHTML=(R.gaps?`<div class="item un">Hubo ${R.gaps} corte(s) por estar la app en segundo plano: revisa el trazado.</div>`:'')+R.marks.map((m,i)=>`<div class="item${m.type===UN?' un':''}"><div class="row"><strong>${i+1} · km ${kms(m.m)}</strong><button class="ghost" data-d="${i}" style="min-height:40px;padding:0 12px">Quitar</button></div><select data-s="${i}">${opts(m.type)}</select><input type="text" data-n="${i}" value="${esc(m.note)}" placeholder="Texto / nota del punto"><img data-img="${i}" alt="" style="display:none;width:100%;border-radius:8px"><button class="ghost" data-p="${i}">${m.foto?'📷 Repetir foto':'📷 Añadir foto'}</button></div>`).join('');
+ $('#list').innerHTML=(R.gaps?`<div class="item un">Hubo ${R.gaps} corte(s) por estar la app en segundo plano: revisa el trazado.</div>`:'')+R.marks.map((m,i)=>`<div class="item${m.type===UN?' un':''}"><div class="row"><strong>${i+1} · km ${kms(m.m)}</strong><button class="ghost" data-d="${i}" style="min-height:40px;padding:0 12px">Quitar</button></div><select data-s="${i}">${opts(m.type)}</select><input type="text" data-n="${i}" value="${esc(m.note)}" placeholder="Texto / nota del punto"><div class="mfs" data-img="${i}"></div><button class="ghost" data-p="${i}">${m.foto?'📷 Añadir otra foto':'📷 Añadir foto'}</button></div>`).join('');
  $('#list').querySelectorAll('[data-s]').forEach(e=>e.onchange=()=>{R.marks[e.dataset.s].type=e.value;save();review()});
  $('#list').querySelectorAll('[data-n]').forEach(e=>e.onchange=()=>{R.marks[e.dataset.n].note=e.value.trim();save()});
  $('#list').querySelectorAll('[data-p]').forEach(e=>e.onclick=()=>foto(R.marks[e.dataset.p]));
@@ -364,6 +373,6 @@ $('#bKml').onclick=()=>exportKml(false);
 function list(){const L_=load(),G=rallies();$('#evL').innerHTML=[...new Set(L_.map(r=>r.ev).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join('');$('#saved').innerHTML=L_.length?'<div class="muted" style="margin:6px 0">Guardados en este móvil</div>'+L_.map((r,i)=>`<div class="row" style="margin-bottom:8px"><button class="ghost" data-o="${i}" style="flex:1">${esc([r.ev,r.sec].filter(Boolean).join(' · ')||'Recorrido')} · ${new Date(r.id).toLocaleDateString('es-ES')}</button><button class="ghost" data-x="${i}" style="padding:0 12px">Borrar</button></div>`).join('')+G.map((x,i)=>`<button class="ghost" data-r="${i}" style="width:100%;margin-bottom:8px">Exportar rally completo: ${esc(x.ev)} (${x.secs.length} sector${x.secs.length>1?'es':''}${x.rep?', vale la última grabación':''})</button>`).join(''):'';
  $('#saved').querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>exportRally(G[b.dataset.r]));
  $('#saved').querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{R=L_[b.dataset.o];review()});
- $('#saved').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const r=L_[b.dataset.x];if(confirm('¿Borrar del móvil "'+(r.sec||r.ev||'Recorrido')+'"? No se puede deshacer.')){try{localStorage.setItem(KEY,JSON.stringify(load().filter(x=>x.id!==r.id)))}catch(e){}r.marks.filter(m=>m.foto).forEach(m=>fotoDB('readwrite',s=>s.delete(r.id+'_'+m.t)).catch(()=>{}));list()}})}
+ $('#saved').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const r=L_[b.dataset.x];if(confirm('¿Borrar del móvil "'+(r.sec||r.ev||'Recorrido')+'"? No se puede deshacer.')){try{localStorage.setItem(KEY,JSON.stringify(load().filter(x=>x.id!==r.id)))}catch(e){}r.marks.flatMap(m=>claves(m,r.id)).forEach(k=>fotoDB('readwrite',s=>s.delete(k)).catch(()=>{}));list()}})}
 list();$('#ev').value=(load()[0]||{}).ev||'';requestWake();document.addEventListener('click',requestWake);poll();
 </script></body></html>
