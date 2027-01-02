@@ -42,6 +42,14 @@ button.on2{outline:3px solid #fbbf24}
 .item.un{background:#713f12}
 .item select{height:44px;font-size:15px}
 select[data-det]{width:100%;min-height:48px;font-size:16px}
+.sgb{background:#1d4ed8;width:100%;min-height:60px;font-size:17px}
+#signs,#pin{position:fixed;inset:0;background:#0f172a;z-index:1200;display:none;flex-direction:column;gap:10px;padding:calc(env(safe-area-inset-top) + 14px) 14px 20px;overflow:auto}
+#pin{z-index:3000;justify-content:center;align-items:center;text-align:center}
+#signs .sg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#signs .sg button{background:#1e293b;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;font-size:12px;min-height:104px;justify-content:center}
+#signs svg{width:64px;height:64px}
+#signs .vals button{font-size:22px;min-height:64px}
+#pin input{width:180px;height:56px;font-size:28px;text-align:center;letter-spacing:6px;border-radius:10px;border:0}
 </style></head><body>
 
 <section id="s0" class="on">
@@ -57,7 +65,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g2"><button class="ghost" data-av="1">Activado</button><button class="ghost" data-av="0">No</button></div></div>
  <div class="box"><div class="row"><span>GPS</span><strong id="gps0">Buscando…</strong></div><div class="row"><span>Pantalla</span><strong id="wake0">—</strong></div></div>
  <div style="flex:1"></div>
- <div class="muted" style="text-align:center">Versión 8 · detalle y aviso de curvas</div>
+ <div class="muted" style="text-align:center">Versión 9 · PIN y señales</div>
  <button class="big" id="bRec">● GRABAR</button>
  <div id="saved"></div>
 </section>
@@ -76,6 +84,7 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g3" id="marks"></div>
  <div class="muted" id="rbT">SOLO ROADBOOK (viñeta, no es zona)</div>
  <div class="g3" id="rb"></div>
+ <button class="sgb" id="bSign">🚸 SEÑAL DE TRÁFICO</button>
  <div class="g2"><button class="ghost" id="bUndo">Deshacer última marca</button><button class="ghost" id="bCut" style="border-color:#fbbf24;color:#fbbf24">✂ Recortar desde aquí</button></div>
  <button class="ghost" id="bUncut" style="display:none">↩ Deshacer el recorte</button>
  <div class="g2"><button class="ghost" id="bPause">Pausa</button><button id="bEnd" style="background:#dc2626">Terminar</button></div>
@@ -93,6 +102,8 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
  <div class="g2"><button class="ghost" id="bCont">Seguir grabando</button><button class="ghost" id="bNew">Volver al inicio</button></div>
 </section>
 
+<div id="signs"><div class="row"><h1 style="font-size:20px" id="sgT">Señal</h1><button class="ghost" id="sgX" style="padding:0 16px">Cerrar</button></div><div id="sgList"></div></div>
+<div id="pin"><div style="font-size:24px;color:#fbbf24;font-weight:800">RALLYGES RECORDER</div><div>Introduce el PIN</div><input id="pinI" type="password" inputmode="numeric" autocomplete="off" maxlength="8"><button id="pinB" class="big" style="width:180px;min-height:56px">Entrar</button><div id="pinM" style="color:#f87171"></div></div>
 <div id="otro"><div class="row"><h1 style="font-size:20px">Tipo de punto</h1><button class="ghost" id="bX" style="padding:0 16px">Cerrar</button></div><input type="text" id="q" placeholder="Buscar…"><div id="otroList"></div></div>
 <div id="toast"></div><input type="file" id="cam" accept="image/*" capture="environment" hidden>
 <div id="saver"><b id="svState">● GRABANDO</b><div id="svKm"></div><div>Toca la pantalla para volver</div></div>
@@ -101,6 +112,54 @@ select[data-det]{width:100%;min-height:48px;font-size:16px}
 <script>
 const TYPES=["ADJUNTO DE SEGURIDAD", "AVITUALLAMIENTO", "BÁSCULA", "BOMBEROS", "BOX RECICLAGE", "CARAVANA DE SEGURIDAD", "COMISARIO O PC", "COMISARIOS DE RUTA", "COMISARIOS DEPORTIVOS", "COMISARIOS TÉCNICOS", "CONTROL ACCESO", "CONTROL HORARIO", "CONTROL STOP", "CORTE CARRETERA", "CRONOMETRADORES", "CUBO BASURA", "DESACELERACIÓN", "DIRECTORES DE CARRERA", "ENTREGA DE DOCUMENTACIÓN", "ENTREGA DE TROFEOS", "EQUIPO MÉDICO", "FAN ZONE", "FINAL TRANSFER", "FINAL VELOCIDAD LIMITADA", "GIRO VEHÍCULOS", "GRÚA", "HELICÓPTERO", "INICIO TRANSFER", "INICIO VELOCIDAD LIMITADA", "JEFES DE PARQUES", "JEFES DE TRAMO O SECTOR", "LLEGADA", "LOGÍSTICA", "MEDIOAMBIENTE", "MONTAJE DE TRAMOS", "ORGANIZACIÓN", "OTROS OFICIALES", "PANTALLA TIEMPOS", "PARKING OFICIALES", "PARKING PÚBLICO", "PARKING VIP/PRENSA", "PARQUE CERRADO", "PARQUE DE TRABAJO", "PASO CARRETERA", "PUNTO INTERMEDIO", "PUNTO SANITARIO", "RADIO INTERMEDIO", "RADIO LLEGADA", "RADIO SALIDA", "REAGRUPAMIENTO", "REFUELLING", "RELACIONES CON EQUIPOS", "RUTA EVACUACIÓN", "SALIDA", "SECRETARÍA", "SEGURIDAD", "SIN SALIDA", "STREAMING RFEDA", "SUBJEFE DE TRAMO O SECTOR", "TRACKING PARTICIPANTES", "TRACKING STAFF", "TT RESCATE", "WC", "ZONA DE PRENSA", "ZONA DE PÚBLICO", "ZONA DE TELEVISIÓN", "ZONA PROHIBIDO PÚBLICO", "ZONA TÉCNICA", "ZONA VERIFICACIONES ADMINISTRATIVAS", "ZONA VERIFICACIONES TÉCNICAS", "ZONA VIP"], WAKE_MP4='data:video/mp4;base64,AAAAHGZ0eXBpc281AAACAGlzbzVpc282bXA0MQAAAuxtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAAAAABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAAAB7nRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAQAAAAEAAAAAAAYptZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAACgAAAAAAFXEAAAAAAAtaGRscgAAAAAAAAAAdmlkZQAAAAAAAAAAAAAAAFZpZGVvSGFuZGxlcgAAAAE1bWluZgAAABR2bWhkAAAAAQAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAAA9XN0YmwAAACpc3RzZAAAAAAAAAABAAAAmWF2YzEAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAQABAAEgAAABIAAAAAAAAAAEVTGF2YzYwLjMxLjEwMiBsaWJ4MjY0AAAAAAAAAAAAAAAY//8AAAAzYXZjQwFkAAr/4QAYZ2QACqzZRCbARAAAAwAEAAADACg8SJZYAQAEaO+8sP34+AAAAAAQcGFzcAAAAAEAAAABAAAAEHN0dHMAAAAAAAAAAAAAABBzdHNjAAAAAAAAAAAAAAAUc3RzegAAAAAAAAAAAAAAAAAAABBzdGNvAAAAAAAAAAAAAAAobXZleAAAACB0cmV4AAAAAAAAAAEAAAABAAAAAAAAAAAAAAAAAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAACQbW9vZgAAABBtZmhkAAAAAAAAAAEAAAB4dHJhZgAAABx0ZmhkAAIAOAAAAAEAAAgAAAAC5AEBAAAAAAAUdGZkdAEAAAAAAAAAAAAAAAAAAEB0cnVuAAAKBQAAAAUAAACYAgAAAAAAAuQAABAAAAAADgAAKAAAAAAMAAAQAAAAAAwAAAAAAAAADAAACAAAAAMebWRhdAAAArcGBf//s9xF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNjQgcjMxMDggMzFlMTlmOSAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMjMgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0xIHJlZj0xIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDM6MHgzIG1lPWhleCBzdWJtZT0yIHBzeT0xIHBzeV9yZD0xLjAwOjAuMDAgbWl4ZWRfcmVmPTAgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0wIDh4OGRjdD0xIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PTAgdGhyZWFkcz0yIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBzdGl0Y2hhYmxlPTEgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTMgYl9weXJhbWlkPTIgYl9hZGFwdD0xIGJfYmlhcz0wIGRpcmVjdD0xIHdlaWdodGI9MSBvcGVuX2dvcD0wIHdlaWdodHA9MSBrZXlpbnQ9MjUwIGtleWludF9taW49NSBzY2VuZWN1dD00MCBpbnRyYV9yZWZyZXNoPTAgcmNfbG9va2FoZWFkPTEwIHJjPWNyZiBtYnRyZWU9MSBjcmY9MjMuMCBxY29tcD0wLjYwIHFwbWluPTAgcXBtYXg9NjkgcXBzdGVwPTQgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAACVliIQAFf/k/wXg/vQ7X3ez/vvHfmmVQnXZBrTT8RDyYsSIbQHnAAAACkGaJBiCX/6pnTQAAAAIQZ5CQgn/AscAAAAIAZ5hRBL/BMQAAAAIAZ5jRBL/BMUAAABDbWZyYQAAACt0ZnJhAQAAAAAAAAEAAAAAAAAAAQAAAAAAABAAAAAAAAAAAwgBAQEAAAAQbWZybwAAAAAAAABD';
 const MAIN=[['CONTROL HORARIO','#2563eb'],['SALIDA','#15803d'],['LLEGADA','#334155'],['CONTROL STOP','#b91c1c'],['RADIO SALIDA','#6d28d9'],['RADIO INTERMEDIO','#6d28d9'],['RADIO LLEGADA','#6d28d9'],['PUNTO INTERMEDIO','#334155'],['PASO CARRETERA','#334155'],['ZONA DE PÚBLICO','#334155'],['ZONA PROHIBIDO PÚBLICO','#334155']];
+/* señales de tráfico: las mismas en el grabador y en el roadbook (el KML lleva "SEÑAL <NOMBRE> <valor>") */
+const SG=(()=>{
+const R='#d5121e',B='#0b5cad',K='#111';
+const T=(t,x,y,s,f)=>`<text x="${x}" y="${y}" font-family="Arial,Helvetica,sans-serif" font-weight="bold" font-size="${s}" text-anchor="middle" fill="${f||K}">${t}</text>`;
+const S=(d,w,c)=>`<path d="${d}" fill="none" stroke="${c||K}" stroke-width="${w||6}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const dot=(x,y,r)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${K}"/>`;
+const ring=inner=>`<circle cx="50" cy="50" r="44" fill="#fff" stroke="${R}" stroke-width="10"/>${inner}`;
+const blue=inner=>`<circle cx="50" cy="50" r="48" fill="${B}" stroke="#fff" stroke-width="3"/>${inner}`;
+const tri=inner=>`<path d="M50 7 L95 87 L5 87 Z" fill="#fff" stroke="${R}" stroke-width="9" stroke-linejoin="round"/>${inner}`;
+const head=(x,y,a,c,w)=>{const r=a*Math.PI/180,p=(d,s)=>[x+d*Math.sin(r)+s*Math.cos(r),y-d*Math.cos(r)+s*Math.sin(r)].map(v=>v.toFixed(1)).join(' ');return`<path d="M${p(w,0)} L${p(-w*.4,w*.8)} L${p(-w*.4,-w*.8)} Z" fill="${c||K}"/>`};
+const slash=(c)=>S('M22 22 L78 78',9,c||R);
+const turn=d=>{const m=d<0?'':' transform="translate(100,0) scale(-1,1)"';return`<g${m}>${S('M62 76 V48 H42',10)}${head(36,48,-90,K,13)}</g>`};
+const val=(v,u)=>{const t=String(v).replace('.',',')+(u||'');return T(t,50,62,t.length>3?26:t.length>2?32:40)};
+const oblig=a=>{const M={0:S('M50 80 V34',11,'#fff')+head(50,30,0,'#fff',16),[-90]:S('M74 50 H38',11,'#fff')+head(32,50,-90,'#fff',16),90:S('M26 50 H62',11,'#fff')+head(68,50,90,'#fff',16)};return blue(M[a])};
+const person=(x,y,k)=>`<g transform="translate(${x},${y}) scale(${k})">${dot(0,-17,5)}${S('M0 -10 L-1 4 L-9 17 M-1 4 L8 17 M0 -7 L-10 1 M0 -7 L10 -1',5)}</g>`;
+const LIST=[
+ {g:'Prioridad',n:'STOP',d:()=>`<path d="M31 4 H69 L96 31 V69 L69 96 H31 L4 69 V31 Z" fill="${R}" stroke="#fff" stroke-width="3"/>${T('STOP',50,61,30,'#fff')}`},
+ {g:'Prioridad',n:'CEDA',d:()=>`<path d="M6 12 L94 12 L50 90 Z" fill="#fff" stroke="${R}" stroke-width="10" stroke-linejoin="round"/>`},
+ {g:'Límites',n:'VELOCIDAD',v:[20,30,40,50,60,70,80,90,100,120],d:v=>ring(val(v))},
+ {g:'Límites',n:'FIN VELOCIDAD',v:[20,30,40,50,60,70,80,90,100,120],d:v=>`<circle cx="50" cy="50" r="46" fill="#fff" stroke="#999" stroke-width="4"/><g opacity=".45">${val(v)}</g>${S('M22 74 L70 18 M30 82 L78 26',4,'#333')}`},
+ {g:'Límites',n:'ALTURA',v:[2,2.5,3,3.5,4,4.5],d:v=>ring(head(50,17,180,K,9)+head(50,83,0,K,9)+val(v,'m'))},
+ {g:'Límites',n:'ANCHURA',v:[2,2.5,3,3.5],d:v=>ring(head(17,50,90,K,9)+head(83,50,-90,K,9)+T(String(v).replace('.',',')+'m',50,60,26))},
+ {g:'Límites',n:'PESO',v:[3.5,5.5,10,16,26],d:v=>ring(val(v,'t'))},
+ {g:'Prohibido',n:'PROHIBIDO ENTRAR',d:()=>`<circle cx="50" cy="50" r="48" fill="${R}" stroke="#fff" stroke-width="3"/><rect x="18" y="41" width="64" height="18" fill="#fff"/>`},
+ {g:'Prohibido',n:'PROHIBIDO IZQUIERDA',d:()=>ring(turn(-1)+slash())},
+ {g:'Prohibido',n:'PROHIBIDO DERECHA',d:()=>ring(turn(1)+S('M78 22 L22 78',9,R))},
+ {g:'Prohibido',n:'PROHIBIDO ADELANTAR',d:()=>{const car=(x,c)=>`<path d="M${x} 60 v-10 l5 -10 h18 l5 10 v10 Z" fill="${c}"/>`;return ring(car(19,R)+car(53,K))}},
+ {g:'Obligación',n:'ROTONDA',d:()=>blue([0,120,240].map(a=>`<g transform="rotate(${a} 50 50)">${S('M50 24 A26 26 0 0 0 27.5 37',8,'#fff')}${head(26,41,205,'#fff',11)}</g>`).join(''))},
+ {g:'Obligación',n:'OBLIGATORIO FRENTE',d:()=>oblig(0)},
+ {g:'Obligación',n:'OBLIGATORIO IZQUIERDA',d:()=>oblig(-90)},
+ {g:'Obligación',n:'OBLIGATORIO DERECHA',d:()=>oblig(90)},
+ {g:'Peligro',n:'CURVA DERECHA',d:()=>tri(S('M42 76 V62 Q42 52 52 47',8)+head(57,44,55,K,11))},
+ {g:'Peligro',n:'CURVA IZQUIERDA',d:()=>tri(S('M58 76 V62 Q58 52 48 47',8)+head(43,44,-55,K,11))},
+ {g:'Peligro',n:'CURVAS',d:()=>tri(S('M50 78 C50 68 34 66 40 56 C46 48 60 52 52 41',7)+head(50,37,-30,K,9))},
+ {g:'Peligro',n:'ESTRECHAMIENTO',d:()=>tri(S('M36 78 V66 L43 54 V40 M64 78 V66 L57 54 V40',6))},
+ {g:'Peligro',n:'RESALTO',d:()=>tri(`<path d="M24 74 Q37 74 40 66 Q50 48 60 66 Q63 74 76 74 Z" fill="${K}"/>`)},
+ {g:'Peligro',n:'PASO A NIVEL',d:()=>tri(S('M26 72 H74 M26 60 H74 M32 52 V78 M50 52 V78 M68 52 V78',5))},
+ {g:'Peligro',n:'PEATONES',d:()=>tri(person(50,60,1))},
+ {g:'Peligro',n:'NIÑOS',d:()=>tri(person(40,60,.95)+person(61,65,.75))},
+ {g:'Peligro',n:'ANIMALES',d:()=>tri(`<path d="M30 52 Q33 47 42 49 L58 49 L63 41 L72 43 L73 50 L65 52 L62 62 L64 76 L60 76 L56 63 L44 63 L42 76 L38 76 L37 62 Q32 60 30 66 L29 58 Z" fill="${K}"/>${S('M65 40 L62 34 M70 40 L74 34',3)}`)},
+ {g:'Peligro',n:'DOBLE SENTIDO',d:()=>tri(S('M40 74 V52',7)+head(40,46,0,K,10)+S('M60 46 V68',7)+head(60,74,180,K,10))}
+];
+const svg=(n,v)=>{const s=LIST.find(x=>x.n===n);return s?`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100">${s.d(v==null||v===''?(s.v?'?':''):v)}</svg>`:''};
+const parse=t=>{const m=/^SEÑAL\s+(.+?)(?:\s+([\d.,]+))?$/.exec(String(t).trim().toUpperCase());if(!m)return null;const s=LIST.find(x=>x.n===m[1]);return s?{n:s.n,v:m[2]?m[2].replace(',','.'):null}:null};
+const name=(n,v)=>'SEÑAL '+n+(v!=null&&v!==''?' '+String(v).replace('.',','):'');
+return{LIST,svg,parse,name};
+})();
+
 const RB=['CRUCE','PELIGRO','AVISO'], UN='SIN CLASIFICAR', KEY='rec_rallyges_v1';
 const $=s=>document.querySelector(s), esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let R=null, mode='co', state='idle', last=null, lastAt=0, lastSave=0;
@@ -199,6 +258,22 @@ $('#rb').querySelectorAll('button').forEach(b=>b.onclick=()=>mark(b.dataset.t));
 function here(){if(!last||Date.now()-lastAt>8000){toast('Sin posición GPS: no se ha marcado',true);return null}return{p:last,m:Math.round(total()),t:Date.now()}}
 function mark(type,at){const h=at||here();if(!h)return;R.marks.push({...h,type,note:''});save();recList();toast('✓ '+type+' · km '+kms(h.m))}
 $('#quick').onclick=()=>mark(UN);
+/* señales: la posición se toma al pulsar el botón, no al elegir */
+let sgAt=null;
+const sgClose=()=>{$('#signs').style.display='none';sgAt=null};
+function sgMenu(){$('#sgT').textContent='Señal';const G=[...new Set(SG.LIST.map(s=>s.g))];
+ $('#sgList').innerHTML=G.map(g=>`<div class="muted" style="margin:10px 0 6px">${g}</div><div class="sg">${SG.LIST.filter(s=>s.g===g).map(s=>`<button data-sg="${s.n}">${SG.svg(s.n,s.v?s.v[Math.min(s.v.length-1,3)]:null)}<span>${s.n}</span></button>`).join('')}</div>`).join('');
+ $('#sgList').querySelectorAll('[data-sg]').forEach(b=>b.onclick=()=>{const s=SG.LIST.find(x=>x.n===b.dataset.sg);s.v?sgVals(s):sgPick(s.n)});$('#signs').scrollTop=0}
+function sgVals(s){$('#sgT').textContent=s.n;$('#sgList').innerHTML=`<div class="g3 vals">${s.v.map(v=>`<button class="ghost" data-v="${v}">${String(v).replace('.',',')}</button>`).join('')}<button class="ghost" data-v="otro">Otro…</button></div>`;
+ $('#sgList').querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{let v=b.dataset.v;if(v==='otro'){v=(prompt(s.n+': valor')||'').trim().replace(',','.');if(!/^\d+(\.\d+)?$/.test(v))return}sgPick(s.n,v)});$('#signs').scrollTop=0}
+function sgPick(n,v){const at=sgAt;sgClose();if(at)mark(SG.name(n,v),at)}
+$('#bSign').onclick=()=>{const p=here();if(!p)return;sgAt=p;sgMenu();$('#signs').style.display='flex'};
+$('#sgX').onclick=sgClose;
+/* PIN: solo frena al curioso; se pide una vez en cada móvil */
+(async()=>{const OK='923d0140af520dd7279a6269a060789eaa3856f20753303bcdbd990b9cf39a49',sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('rallyges:'+t)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+ if(localStorage.getItem('rec_pin')===OK)return;$('#pin').style.display='flex';
+ const go=async()=>{if(await sha($('#pinI').value.trim())===OK){try{localStorage.setItem('rec_pin',OK)}catch(e){}$('#pin').style.display='none'}else{$('#pinM').textContent='PIN incorrecto';$('#pinI').value=''}};
+ $('#pinB').onclick=go;$('#pinI').onkeydown=e=>{if(e.key==='Enter')go()}})();
 
 /* recortar: vuelve a la pasada anterior por donde estás ahora y borra lo grabado después */
 let bak=null;
@@ -235,7 +310,7 @@ $('#q').oninput=()=>fill($('#q').value);$('#bX').onclick=()=>$('#otro').style.di
 /* revisión */
 let map,layer;
 function review(){state='idle';save();show('s2');$('#rtitle').textContent=(R.sec||'Recorrido')+' · '+kms(total())+' km · '+R.marks.length+' puntos';
- const opts=t=>[UN,...TYPES,...RB].map(o=>`<option ${o===t?'selected':''}>${esc(o)}</option>`).join('');
+ const opts=t=>[UN,...TYPES,...RB,...(SG.parse(t)?[t]:[])].map(o=>`<option ${o===t?'selected':''}>${esc(o)}</option>`).join('');
  $('#list').innerHTML=(R.gaps?`<div class="item un">Hubo ${R.gaps} corte(s) por estar la app en segundo plano: revisa el trazado.</div>`:'')+R.marks.map((m,i)=>`<div class="item${m.type===UN?' un':''}"><div class="row"><strong>${i+1} · km ${kms(m.m)}</strong><button class="ghost" data-d="${i}" style="min-height:40px;padding:0 12px">Quitar</button></div><select data-s="${i}">${opts(m.type)}</select><input type="text" data-n="${i}" value="${esc(m.note)}" placeholder="Texto / nota del punto"><img data-img="${i}" alt="" style="display:none;width:100%;border-radius:8px"><button class="ghost" data-p="${i}">${m.foto?'📷 Repetir foto':'📷 Añadir foto'}</button></div>`).join('');
  $('#list').querySelectorAll('[data-s]').forEach(e=>e.onchange=()=>{R.marks[e.dataset.s].type=e.value;save();review()});
  $('#list').querySelectorAll('[data-n]').forEach(e=>e.onchange=()=>{R.marks[e.dataset.n].note=e.value.trim();save()});
@@ -252,8 +327,8 @@ $('#bCont').onclick=()=>{state='rec';R.segs.push([]);R.t=Date.now();requestWake(
 $('#bNew').onclick=()=>{R=null;minD=4;paintCfg();list();show('s0')};
 
 /* KML: los nombres son los que reconocen el roadbook y el importador */
-function names(marks){const n={};let ch=0;return marks.map(m=>{if(m.type==='CONTROL HORARIO')return'CH '+(++ch);n[m.type]=(n[m.type]||0)+1;return m.type+(marks.filter(x=>x.type===m.type).length>1?' '+n[m.type]:'')})}
-function folder(r,onlyZones){const marks=[...r.marks].sort((a,b)=>a.t-b.t).filter(m=>!onlyZones||!RB.includes(m.type)),N=names(marks);
+function names(marks){const n={};let ch=0;return marks.map(m=>{if(m.type==='CONTROL HORARIO')return'CH '+(++ch);n[m.type]=(n[m.type]||0)+1;if(SG.parse(m.type))return m.type;return m.type+(marks.filter(x=>x.type===m.type).length>1?' '+n[m.type]:'')})}
+function folder(r,onlyZones){const marks=[...r.marks].sort((a,b)=>a.t-b.t).filter(m=>!onlyZones||!RB.includes(m.type)&&!SG.parse(m.type)),N=names(marks);
  const line=r.segs.flat().map(p=>p[1]+','+p[0]+','+(p[2]||0)).join(' ');
  return `<Placemark><name>${esc(r.sec||'RECORRIDO')}</name><styleUrl>#r</styleUrl><LineString><tessellate>1</tessellate><coordinates>${line}</coordinates></LineString></Placemark>\n`+marks.map((m,i)=>`<Placemark><name>${esc(N[i])}</name>${m.note?`<description>${esc(m.note)}</description>`:''}<Point><coordinates>${m.p[1]},${m.p[0]},0</coordinates></Point></Placemark>\n`).join('')}
 const doc=(title,body)=>`<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${esc(title)}</name>\n<Style id="r"><LineStyle><color>ff0000ff</color><width>4</width></LineStyle></Style>\n${body}</Document></kml>`;
