@@ -307,12 +307,12 @@ $('#bDark').onclick=()=>$('#saver').style.display='flex';
 $('#saver').onclick=()=>$('#saver').style.display='none';
 
 /* lista completa de tipos */
-let picked=null,edit=false,top=[];
-function fill(q){$('#otroList').innerHTML=(edit?[...top,...[...TYPES,...RB].filter(t=>!top.includes(t))]:[...TYPES,...RB]).filter(t=>t.toLowerCase().includes(q.toLowerCase())).map(t=>{const i=edit?favs.indexOf(t):-1;return`<button class="ic${i<0?'':' fav'}" data-t="${t}">${i<0?'':`<b>${i+1}</b>`}${icb(t)}</button>`}).join('');
+let picked=null,edit=false,favTop=[];
+function fill(q){$('#otroList').innerHTML=(edit?[...favTop,...[...TYPES,...RB].filter(t=>!favTop.includes(t))]:[...TYPES,...RB]).filter(t=>t.toLowerCase().includes(q.toLowerCase())).map(t=>{const i=edit?favs.indexOf(t):-1;return`<button class="ic${i<0?'':' fav'}" data-t="${t}">${i<0?'':`<b>${i+1}</b>`}${icb(t)}</button>`}).join('');
  $('#otroList').querySelectorAll('button').forEach(b=>b.onclick=()=>{const t=b.dataset.t;if(!edit){$('#otro').style.display='none';return picked(t)}
   favs=favs.includes(t)?favs.filter(x=>x!==t):[...favs,t];saveFav();const y=$('#otroList').scrollTop;fill($('#q').value);$('#otroList').scrollTop=y})}
 function saveFav(){try{localStorage.setItem('rec_fav',JSON.stringify(favs))}catch(e){}}
-function openList(e){edit=e;top=[...favs];$('#q').value='';$('#otroT').textContent=e?'Toca para poner o quitar':'Tipo de punto';$('#bX').textContent=e?'Listo':'Cerrar';$('#favBar').style.display=e?'':'none';fill('');$('#otroList').scrollTop=0;$('#otro').style.display='flex'}
+function openList(e){edit=e;favTop=[...favs];$('#q').value='';$('#otroT').textContent=e?'Toca para poner o quitar':'Tipo de punto';$('#bX').textContent=e?'Listo':'Cerrar';$('#favBar').style.display=e?'':'none';fill('');$('#otroList').scrollTop=0;$('#otro').style.display='flex'}
 function pickType(f){picked=f;openList(false)}
 document.querySelectorAll('[data-fav]').forEach(b=>b.onclick=()=>openList(true));
 $('#favNone').onclick=()=>{favs=[];saveFav();fill($('#q').value)};$('#favDef').onclick=()=>{favs=DEF;saveFav();fill($('#q').value)};
